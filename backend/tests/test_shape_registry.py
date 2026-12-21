@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 
 from app.domain.shape_registry import (
@@ -6,6 +9,14 @@ from app.domain.shape_registry import (
     SHAPE_KEYS,
     SHAPE_REGISTRY,
     get_shape,
+)
+
+FRONTEND_SHAPE_REGISTRY = (
+    Path(__file__).resolve().parents[2]
+    / "frontend"
+    / "src"
+    / "domain"
+    / "shapeRegistry.ts"
 )
 
 EXPECTED_TYPES = [
@@ -67,3 +78,21 @@ def test_get_shape_returns_definition_and_rejects_unknown() -> None:
 
     with pytest.raises(KeyError, match="Figura desconocida"):
         get_shape("not_a_shape")
+
+
+def test_frontend_and_backend_registries_share_the_same_28_shape_ids() -> None:
+    assert FRONTEND_SHAPE_REGISTRY.is_file(), (
+        f"No se encontró el registro TypeScript en {FRONTEND_SHAPE_REGISTRY}"
+    )
+    source = FRONTEND_SHAPE_REGISTRY.read_text(encoding="utf-8")
+
+    frontend_types = re.findall(r"^\s*type:\s*'([a-z_]+)',\s*$", source, re.MULTILINE)
+    frontend_presets = re.findall(
+        r"^\s*ooxmlPreset:\s*'([A-Za-z]+)',\s*$", source, re.MULTILINE
+    )
+
+    assert len(frontend_types) == 28
+    assert frontend_types == list(SHAPE_KEYS)
+    assert frontend_presets == [
+        shape.ooxml_preset for shape in SHAPE_DEFINITIONS
+    ]

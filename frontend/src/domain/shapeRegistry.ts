@@ -1,0 +1,357 @@
+/**
+ * Catálogo maestro de las 28 figuras estándar (ISO / OOXML / Dia).
+ *
+ * Este registro es el espejo en TypeScript de
+ * `backend/app/domain/shape_registry.py`. Ambos deben mantener exactamente los
+ * mismos 28 identificadores (`type`).
+ */
+
+export const SHAPE_CATEGORIES = [
+  'Básicas',
+  'Procesos',
+  'Datos',
+  'Documentos',
+  'E/S y Manual',
+  'Conectores y Lógica',
+] as const
+
+export type ShapeCategory = (typeof SHAPE_CATEGORIES)[number]
+
+export const SHAPE_TYPES = [
+  'process',
+  'alternate_process',
+  'decision',
+  'data',
+  'predefined_process',
+  'internal_storage',
+  'document',
+  'multidocument',
+  'terminator',
+  'preparation',
+  'manual_input',
+  'manual_operation',
+  'connector',
+  'offpage_connector',
+  'card',
+  'punched_tape',
+  'summing_junction',
+  'or',
+  'collate',
+  'sort',
+  'extract',
+  'merge',
+  'stored_data',
+  'delay',
+  'sequential_access',
+  'magnetic_disk',
+  'direct_access',
+  'display',
+] as const
+
+export type ShapeType = (typeof SHAPE_TYPES)[number]
+
+export interface ShapeDefinition {
+  readonly type: ShapeType
+  readonly nameEs: string
+  readonly category: ShapeCategory
+  readonly description: string
+  readonly defaultWidth: number
+  readonly defaultHeight: number
+  readonly ooxmlPreset: string
+  readonly diaType: string
+}
+
+export const SHAPE_REGISTRY: Readonly<Record<ShapeType, ShapeDefinition>> = {
+  process: {
+    type: 'process',
+    nameEs: 'Proceso',
+    category: 'Básicas',
+    description: 'Paso o actividad estándar del flujo.',
+    defaultWidth: 180,
+    defaultHeight: 64,
+    ooxmlPreset: 'flowChartProcess',
+    diaType: 'Flowchart - Box',
+  },
+  alternate_process: {
+    type: 'alternate_process',
+    nameEs: 'Proceso alternativo',
+    category: 'Básicas',
+    description: 'Proceso con borde redondeado, usado como alternativa al proceso estándar.',
+    defaultWidth: 180,
+    defaultHeight: 64,
+    ooxmlPreset: 'flowChartAlternateProcess',
+    diaType: 'Flowchart - Box',
+  },
+  decision: {
+    type: 'decision',
+    nameEs: 'Decisión',
+    category: 'Básicas',
+    description: 'Rombo de bifurcación condicional con salidas Sí / No.',
+    defaultWidth: 180,
+    defaultHeight: 96,
+    ooxmlPreset: 'flowChartDecision',
+    diaType: 'Flowchart - Diamond',
+  },
+  data: {
+    type: 'data',
+    nameEs: 'Datos E/S',
+    category: 'Básicas',
+    description: 'Entrada o salida de datos mediante paralelogramo.',
+    defaultWidth: 180,
+    defaultHeight: 64,
+    ooxmlPreset: 'flowChartInputOutput',
+    diaType: 'Flowchart - Parallelogram',
+  },
+  predefined_process: {
+    type: 'predefined_process',
+    nameEs: 'Proceso predefinido',
+    category: 'Procesos',
+    description: 'Proceso invocable definido en otro lugar, con franjas laterales.',
+    defaultWidth: 180,
+    defaultHeight: 64,
+    ooxmlPreset: 'flowChartPredefinedProcess',
+    diaType: 'Flowchart - Predefined Process',
+  },
+  internal_storage: {
+    type: 'internal_storage',
+    nameEs: 'Almacenamiento interno',
+    category: 'Datos',
+    description: 'Almacenamiento interno representado por una caja con líneas cruzadas.',
+    defaultWidth: 180,
+    defaultHeight: 64,
+    ooxmlPreset: 'flowChartInternalStorage',
+    diaType: 'Flowchart - Internal Storage',
+  },
+  document: {
+    type: 'document',
+    nameEs: 'Documento',
+    category: 'Documentos',
+    description: 'Documento impreso o reporte con base ondulada.',
+    defaultWidth: 180,
+    defaultHeight: 72,
+    ooxmlPreset: 'flowChartDocument',
+    diaType: 'Flowchart - Document',
+  },
+  multidocument: {
+    type: 'multidocument',
+    nameEs: 'Multidocumento',
+    category: 'Documentos',
+    description: 'Conjunto de documentos apilados.',
+    defaultWidth: 180,
+    defaultHeight: 80,
+    ooxmlPreset: 'flowChartMultidocument',
+    diaType: 'Flowchart - Document',
+  },
+  terminator: {
+    type: 'terminator',
+    nameEs: 'Terminador / Inicio-Fin',
+    category: 'Básicas',
+    description: 'Inicio o fin del diagrama de flujo.',
+    defaultWidth: 160,
+    defaultHeight: 56,
+    ooxmlPreset: 'flowChartTerminator',
+    diaType: 'Flowchart - Terminal',
+  },
+  preparation: {
+    type: 'preparation',
+    nameEs: 'Preparación',
+    category: 'Procesos',
+    description: 'Preparación de una condición o inicialización mediante hexágono.',
+    defaultWidth: 180,
+    defaultHeight: 72,
+    ooxmlPreset: 'flowChartPreparation',
+    diaType: 'Flowchart - Preparation',
+  },
+  manual_input: {
+    type: 'manual_input',
+    nameEs: 'Entrada manual',
+    category: 'E/S y Manual',
+    description: 'Entrada manual de datos mediante trapecio inclinado superior.',
+    defaultWidth: 180,
+    defaultHeight: 64,
+    ooxmlPreset: 'flowChartManualInput',
+    diaType: 'Flowchart - Manual Input',
+  },
+  manual_operation: {
+    type: 'manual_operation',
+    nameEs: 'Operación manual',
+    category: 'E/S y Manual',
+    description: 'Operación realizada manualmente mediante trapecio invertido.',
+    defaultWidth: 180,
+    defaultHeight: 64,
+    ooxmlPreset: 'flowChartManualOperation',
+    diaType: 'Flowchart - Manual Operation',
+  },
+  connector: {
+    type: 'connector',
+    nameEs: 'Conector',
+    category: 'Conectores y Lógica',
+    description: 'Conector circular para enlazar secciones del diagrama.',
+    defaultWidth: 96,
+    defaultHeight: 96,
+    ooxmlPreset: 'flowChartConnector',
+    diaType: 'Flowchart - Connector',
+  },
+  offpage_connector: {
+    type: 'offpage_connector',
+    nameEs: 'Conector fuera de página',
+    category: 'Conectores y Lógica',
+    description: 'Conector pentagonal hacia abajo para continuaciones fuera de página.',
+    defaultWidth: 140,
+    defaultHeight: 96,
+    ooxmlPreset: 'flowChartOffpageConnector',
+    diaType: 'Flowchart - Off Page Connector',
+  },
+  card: {
+    type: 'card',
+    nameEs: 'Tarjeta',
+    category: 'Datos',
+    description: 'Tarjeta perforada con la esquina superior izquierda cortada.',
+    defaultWidth: 180,
+    defaultHeight: 64,
+    ooxmlPreset: 'flowChartPunchedCard',
+    diaType: 'Flowchart - Punched Card',
+  },
+  punched_tape: {
+    type: 'punched_tape',
+    nameEs: 'Cinta perforada',
+    category: 'Datos',
+    description: 'Cinta perforada con bordes ondulados.',
+    defaultWidth: 180,
+    defaultHeight: 64,
+    ooxmlPreset: 'flowChartPunchedTape',
+    diaType: 'Flowchart - Punched Tape',
+  },
+  summing_junction: {
+    type: 'summing_junction',
+    nameEs: 'Unión de suma',
+    category: 'Conectores y Lógica',
+    description: 'Círculo con aspa para unir o sumar flujos.',
+    defaultWidth: 96,
+    defaultHeight: 96,
+    ooxmlPreset: 'flowChartSummingJunction',
+    diaType: 'Flowchart - Summing Junction',
+  },
+  or: {
+    type: 'or',
+    nameEs: 'O lógico',
+    category: 'Conectores y Lógica',
+    description: 'Círculo con signo más para representar una condición OR.',
+    defaultWidth: 96,
+    defaultHeight: 96,
+    ooxmlPreset: 'flowChartOr',
+    diaType: 'Flowchart - Or',
+  },
+  collate: {
+    type: 'collate',
+    nameEs: 'Intercalar',
+    category: 'Conectores y Lógica',
+    description: 'Reloj de arena para ordenar o intercalar información.',
+    defaultWidth: 120,
+    defaultHeight: 80,
+    ooxmlPreset: 'flowChartCollate',
+    diaType: 'Flowchart - Collate',
+  },
+  sort: {
+    type: 'sort',
+    nameEs: 'Ordenar',
+    category: 'Conectores y Lógica',
+    description: 'Rombo con línea horizontal para clasificar u ordenar.',
+    defaultWidth: 140,
+    defaultHeight: 88,
+    ooxmlPreset: 'flowChartSort',
+    diaType: 'Flowchart - Sort',
+  },
+  extract: {
+    type: 'extract',
+    nameEs: 'Extraer',
+    category: 'Conectores y Lógica',
+    description: 'Triángulo hacia arriba para extraer un elemento de un conjunto.',
+    defaultWidth: 140,
+    defaultHeight: 80,
+    ooxmlPreset: 'flowChartExtract',
+    diaType: 'Flowchart - Extract',
+  },
+  merge: {
+    type: 'merge',
+    nameEs: 'Combinar',
+    category: 'Conectores y Lógica',
+    description: 'Triángulo hacia abajo para combinar varios flujos en uno.',
+    defaultWidth: 140,
+    defaultHeight: 80,
+    ooxmlPreset: 'flowChartMerge',
+    diaType: 'Flowchart - Merge',
+  },
+  stored_data: {
+    type: 'stored_data',
+    nameEs: 'Datos almacenados',
+    category: 'Datos',
+    description: 'Datos almacenados con lados curvos en forma de barril horizontal.',
+    defaultWidth: 180,
+    defaultHeight: 72,
+    ooxmlPreset: 'flowChartOnlineStorage',
+    diaType: 'Flowchart - Data',
+  },
+  delay: {
+    type: 'delay',
+    nameEs: 'Retraso',
+    category: 'Procesos',
+    description: 'Espera o retraso con forma de letra D.',
+    defaultWidth: 160,
+    defaultHeight: 64,
+    ooxmlPreset: 'flowChartDelay',
+    diaType: 'Flowchart - Delay',
+  },
+  sequential_access: {
+    type: 'sequential_access',
+    nameEs: 'Acceso secuencial',
+    category: 'Datos',
+    description: 'Almacenamiento de acceso secuencial (cinta magnética).',
+    defaultWidth: 120,
+    defaultHeight: 88,
+    ooxmlPreset: 'flowChartMagneticTape',
+    diaType: 'Flowchart - Magnetic Tape',
+  },
+  magnetic_disk: {
+    type: 'magnetic_disk',
+    nameEs: 'Disco magnético',
+    category: 'Datos',
+    description: 'Base de datos o disco magnético representado como cilindro vertical.',
+    defaultWidth: 128,
+    defaultHeight: 88,
+    ooxmlPreset: 'flowChartMagneticDisk',
+    diaType: 'Flowchart - Magnetic Disk',
+  },
+  direct_access: {
+    type: 'direct_access',
+    nameEs: 'Acceso directo',
+    category: 'Datos',
+    description: 'Almacenamiento de acceso directo (tambor magnético horizontal).',
+    defaultWidth: 160,
+    defaultHeight: 72,
+    ooxmlPreset: 'flowChartMagneticDrum',
+    diaType: 'Flowchart - Magnetic Drum',
+  },
+  display: {
+    type: 'display',
+    nameEs: 'Pantalla',
+    category: 'E/S y Manual',
+    description: 'Pantalla de visualización con punta izquierda y lado derecho redondeado.',
+    defaultWidth: 180,
+    defaultHeight: 72,
+    ooxmlPreset: 'flowChartDisplay',
+    diaType: 'Flowchart - Display',
+  },
+}
+
+export const SHAPE_LIST: readonly ShapeDefinition[] = SHAPE_TYPES.map(
+  (type) => SHAPE_REGISTRY[type],
+)
+
+export function getShapeDefinition(type: ShapeType): ShapeDefinition {
+  return SHAPE_REGISTRY[type]
+}
+
+export function getShapesByCategory(category: ShapeCategory): readonly ShapeDefinition[] {
+  return SHAPE_LIST.filter((shape) => shape.category === category)
+}
