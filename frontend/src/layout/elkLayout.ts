@@ -1,0 +1,268 @@
+import ELK, {
+  type ELK as ElkApi,
+  type ElkEdgeSection,
+  type ElkExtendedEdge,
+  type ElkNode,
+} from 'elkjs/lib/elk.bundled.js'
+import type { DiagramDocument, DiagramEdge, DiagramNode, Direction, Handle } from '../domain/ir.ts'
+import { HANDLES } from '../domain/ir.ts'
+import {
+  DEFAULT_LAYOUT_OPTIONS,
+  pointAlongPolyline,
+  type LayoutEdgeRoute,
+  type LayoutEngine,
+  type LayoutNodeResult,
+  type LayoutOptions,
+  type LayoutPoint,
+  type LayoutResult,
+} from './layoutEngine.ts'
+
+const PORT_SEPARATOR = '__port__'
+
+const ELK_SIDE_BY_HANDLE: Readonly<Record<Handle, string>> = {
+  top: 'NORTH',
+  right: 'EAST',
+  bottom: 'SOUTH',
+  left: 'WEST',
+}
+
+interface ResolvedLayoutOptions {
+  padding: number
+  nodeSpacing: number
+  layerSpacing: number
+  edgeNodeSpacing: number
+  edgeEdgeSpacing: number
+}
+
+function roundCoordinate(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+function portId(nodeId: string, handle: Handle): string {
+  return `${nodeId}${PORT_SEPARATOR}${handle}`
+}
+
+function resolveOptions(options?: LayoutOptions): ResolvedLayoutOptions {
+  return {
+    padding: options?.padding ?? DEFAULT_LAYOUT_OPTIONS.padding,
+    nodeSpacing: options?.nodeSpacing ?? DEFAULT_LAYOUT_OPTIONS.nodeSpacing,
+    layerSpacing: options?.layerSpacing ?? DEFAULT_LAYOUT_OPTIONS.layerSpacing,
+    edgeNodeSpacing: options?.edgeNodeSpacing ?? DEFAULT_LAYOUT_OPTIONS.edgeNodeSpacing,
+    edgeEdgeSpacing: options?.edgeEdgeSpacing ?? DEFAULT_LAYOUT_OPTIONS.edgeEdgeSpacing,
+  }
+}
+
+function buildLayoutOptions(
+  direction: Direction,
+  options: ResolvedLayoutOptions,
+): Record<string, string> {
+  return {
+    'elk.algorithm': 'layered',
+    'elk.direction': direction === 'TB' ? 'DOWN' : 'RIGHT',
+    'elk.edgeRouting': 'ORTHOGONAL',
+    'elk.padding': `[top=${options.padding},left=${options.padding},bottom=${options.padding},right=${options.padding}]`,
+    'elk.spacing.nodeNode': String(options.nodeSpacing),
+    'elk.layered.spacing.nodeNodeBetweenLayers': String(options.layerSpacing),
+    'elk.spacing.edgeNode': String(options.edgeNodeSpacing),
+    'elk.spacing.edgeEdge': String(options.edgeEdgeSpacing),
+    'elk.layered.spacing.edgeNodeBetweenLayers': String(
+      Math.max(8, Math.round(options.edgeNodeSpacing * 0.75)),
+    ),
+    'elk.layered.spacing.edgeEdgeBetweenLayers': String(
+      Math.max(8, Math.round(options.edgeEdgeSpacing * 0.75)),
+    ),
+    'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+    'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
+    'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+    // Respeta el orden de los pasos al romper ciclos: las aristas que apuntan
+    // a un paso anterior se tratan como bucles de retorno, no al revés.
+    'elk.layered.cycleBreaking.strategy': 'MODEL_ORDER',
+    'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
+  }
+}
+
+function buildElkGraph(
+  document: DiagramDocument,
+  direction: Direction,
+  options: ResolvedLayoutOptions,
+): ElkNode {
+  const sortedNodes = [...document.nodes].sort((a, b) => a.order - b.order)
+
+  return {
+    id: 'root',
+    layoutOptions: buildLayoutOptions(direction, options),
+    children: sortedNodes.map((node) => ({
+      id: node.id,
+      width: node.width,
+      height: node.height,
+      layoutOptions: { 'elk.portConstraints': 'FIXED_SIDE' },
+      ports: HANDLES.map((handle) => ({
+        id: portId(node.id, handle),
+        width: 1,
+        height: 1,
+        layoutOptions: { 'elk.port.side': ELK_SIDE_BY_HANDLE[handle] },
+      })),
+    })),
+    edges: document.edges.map((edge) => ({
+      id: edge.id,
+      sources: [portId(edge.source, edge.sourceHandle)],
+      targets: [portId(edge.target, edge.targetHandle)],
+    })),
+  }
+}
+
+function extractRoutePoints(sections: readonly ElkEdgeSection[] | undefined): LayoutPoint[] {
+  if (!sections || sections.length === 0) {
+    return []
+  }
+
+  const rawPoints: LayoutPoint[] = []
+  for (const section of sections) {
+    rawPoints.push(section.startPoint)
+    if (section.bendPoints) {
+      rawPoints.push(...section.bendPoints)
+    }
+    rawPoints.push(section.endPoint)
+  }
+
+  const uniquePoints: LayoutPoint[] = []
+  for (const point of rawPoints) {
+    const previous = uniquePoints[uniquePoints.length - 1]
+    if (
+      !previous ||
+      Math.abs(previous.x - point.x) > 0.01 ||
+      Math.abs(previous.y - point.y) > 0.01
+    ) {
+      uniquePoints.push({
+        x: roundCoordinate(point.x),
+        y: roundCoordinate(point.y),
+      })
+    }
+  }
+  return uniquePoints
+}
+
+function boundaryPoint(node: DiagramNode, handle: Handle): LayoutPoint {
+  switch (handle) {
+    case 'top':
+      return { x: node.x + node.width / 2, y: node.y }
+    case 'right':
+      return { x: node.x + node.width, y: node.y + node.height / 2 }
+    case 'bottom':
+      return { x: node.x + node.width / 2, y: node.y + node.height }
+    case 'left':
+      return { x: node.x, y: node.y + node.height / 2 }
+  }
+}
+
+function fallbackRoutePoints(
+  edge: DiagramEdge,
+  nodesById: ReadonlyMap<string, DiagramNode>,
+): LayoutPoint[] {
+  const source = nodesById.get(edge.source)
+  const target = nodesById.get(edge.target)
+  if (!source || !target) {
+    return []
+  }
+
+  const start = boundaryPoint(source, edge.sourceHandle)
+  const end = boundaryPoint(target, edge.targetHandle)
+
+  if (Math.abs(start.x - end.x) <= 0.01 || Math.abs(start.y - end.y) <= 0.01) {
+    return [start, end]
+  }
+
+  const elbow =
+    edge.sourceHandle === 'top' || edge.sourceHandle === 'bottom'
+      ? { x: start.x, y: end.y }
+      : { x: end.x, y: start.y }
+  return [start, elbow, end]
+}
+
+/**
+ * Motor de auto-layout jerárquico basado en ELK.js (`layered`).
+ *
+ * - `TB` → `DOWN`, `LR` → `RIGHT`.
+ * - Enrutado ortogonal con puertos fijos N/S/E/W.
+ * - `MODEL_ORDER` garantiza que los bucles hacia pasos previos se enruten como
+ *   aristas de retorno sin invertir el orden vertical/horizontal del flujo.
+ */
+export class ElkLayoutEngine implements LayoutEngine {
+  readonly id = 'elk-layered'
+  private readonly elk: ElkApi
+
+  constructor(elkInstance?: ElkApi) {
+    this.elk = elkInstance ?? new ELK()
+  }
+
+  async layout(document: DiagramDocument, options?: LayoutOptions): Promise<LayoutResult> {
+    const direction = options?.direction ?? document.meta.direction
+    const resolvedOptions = resolveOptions(options)
+    const startedAt = performance.now()
+
+    if (document.nodes.length === 0) {
+      return {
+        width: 0,
+        height: 0,
+        direction,
+        nodes: [],
+        edgeRoutes: [],
+        durationMs: roundCoordinate(performance.now() - startedAt),
+      }
+    }
+
+    const graph = buildElkGraph(document, direction, resolvedOptions)
+    const laidOut = await this.elk.layout(graph)
+    const durationMs = roundCoordinate(performance.now() - startedAt)
+
+    const childrenById = new Map(
+      (laidOut.children ?? []).map((child) => [child.id, child]),
+    )
+    const sortedNodes = [...document.nodes].sort((a, b) => a.order - b.order)
+    const nodes: LayoutNodeResult[] = sortedNodes.map((node) => {
+      const positioned = childrenById.get(node.id)
+      return {
+        id: node.id,
+        x: roundCoordinate(positioned?.x ?? node.x),
+        y: roundCoordinate(positioned?.y ?? node.y),
+        width: roundCoordinate(positioned?.width ?? node.width),
+        height: roundCoordinate(positioned?.height ?? node.height),
+      }
+    })
+
+    const elkEdgesById = new Map(
+      (laidOut.edges ?? []).map((edge) => [edge.id, edge as ElkExtendedEdge]),
+    )
+    const nodesById = new Map(document.nodes.map((node) => [node.id, node]))
+
+    const edgeRoutes: LayoutEdgeRoute[] = document.edges.map((edge) => {
+      const extracted = extractRoutePoints(elkEdgesById.get(edge.id)?.sections)
+      const points = extracted.length >= 2 ? extracted : fallbackRoutePoints(edge, nodesById)
+      return {
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+        sourceHandle: edge.sourceHandle,
+        targetHandle: edge.targetHandle,
+        label: edge.label,
+        type: edge.type,
+        points,
+        labelPoint: pointAlongPolyline(points, 0.5),
+      }
+    })
+
+    const maxNodeX = nodes.reduce((max, node) => Math.max(max, node.x + node.width), 0)
+    const maxNodeY = nodes.reduce((max, node) => Math.max(max, node.y + node.height), 0)
+
+    return {
+      width: roundCoordinate(laidOut.width ?? maxNodeX),
+      height: roundCoordinate(laidOut.height ?? maxNodeY),
+      direction,
+      nodes,
+      edgeRoutes,
+      durationMs,
+    }
+  }
+}
+
+export const elkLayoutEngine = new ElkLayoutEngine()
