@@ -4,9 +4,18 @@
   --ink: #14213d;
   --muted: #586585;
   --line: #cdd7e7;
+  --line-strong: #b6c3d8;
   --accent: #2f5597;
+  --accent-strong: #24457e;
   --accent-soft: #e8effa;
+  --warning: #96560a;
+  --warning-soft: #fffbf2;
+  --danger: #b42318;
+  --danger-soft: #fdf1f0;
+  --success: #0f7b4f;
+  --success-soft: #e9f8f1;
   --grid-dot: #d5deec;
+  --shadow-1: 0 1px 2px rgb(20 33 61 / 8%), 0 2px 8px rgb(20 33 61 / 6%);
   --font-body: 'Aptos', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-display: 'Aptos Display', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Cascadia Code', 'Consolas', ui-monospace, monospace;

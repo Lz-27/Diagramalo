@@ -183,7 +183,7 @@
 /* ---------- Aristas ---------- */
 
 .flow-edge__line {
-  stroke: var(--accent);
+  stroke: var(--flow-edge-color, var(--accent));
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -313,6 +313,33 @@
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: canvas-spin 700ms linear infinite;
+}
+
+.canvas-status.is-error {
+  border-color: #e6b8b5;
+  color: var(--danger);
+  pointer-events: auto;
+}
+
+.canvas-status__retry {
+  padding: 2px 9px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--danger);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.canvas-status__retry:hover {
+  background: #fdf1f0;
+}
+
+.canvas-status__retry:focus-visible {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
 }
 
 @keyframes canvas-spin {
