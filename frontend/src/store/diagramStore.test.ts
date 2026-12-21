@@ -269,6 +269,70 @@ describe('createDiagramStore', () => {
     expect(store.getState().past).toHaveLength(0)
   })
 
+  it('duplica un paso justo después de sí mismo y lo inserta en la secuencia', () => {
+    const { store } = createTestStore()
+    const source = store.getState().document.nodes.find((node) => node.id === 'node_2')!
+
+    const id = store.getState().duplicateStep('node_2')
+    expect(id).toBe('node_6')
+
+    const state = store.getState()
+    expect(state.document.nodes.map((node) => [node.id, node.order])).toEqual([
+      ['node_1', 0],
+      ['node_2', 1],
+      ['node_6', 2],
+      ['node_3', 3],
+      ['node_4', 4],
+      ['node_5', 5],
+    ])
+    const copy = state.document.nodes.find((node) => node.id === 'node_6')!
+    expect(copy).toMatchObject({
+      type: source.type,
+      label: `${source.label} (copia)`,
+      width: source.width,
+      height: source.height,
+      style: source.style,
+    })
+    const edges = new Map(state.document.edges.map((edge) => [edge.id, edge]))
+    expect(edges.get('edge_2_6')).toMatchObject({ source: 'node_2', target: 'node_6', label: '' })
+    expect(edges.get('edge_6_3')).toMatchObject({ source: 'node_6', target: 'node_3', label: '' })
+    expect(edges.has('edge_2_3')).toBe(false)
+    expect(state.selectedNodeId).toBe('node_6')
+    expect(state.past).toHaveLength(1)
+    expectValidDocument(state.document)
+  })
+
+  it('duplica una decisión heredando sus ramas explícitas', () => {
+    const { store } = createTestStore()
+    const id = store.getState().duplicateStep('node_3')
+
+    expect(id).toBe('node_6')
+    const state = store.getState()
+    expect(state.branches).toEqual({
+      node_3: { no: 'node_2' },
+      node_6: { no: 'node_2' },
+    })
+    const edges = new Map(state.document.edges.map((edge) => [edge.id, edge]))
+    expect(edges.get('edge_3_6')).toMatchObject({
+      source: 'node_3',
+      target: 'node_6',
+      label: 'Sí',
+    })
+    expect(edges.get('edge_6_4')).toMatchObject({
+      source: 'node_6',
+      target: 'node_4',
+      label: 'Sí',
+    })
+    expect(edges.has('edge_6_2_no')).toBe(true)
+    expect(edges.get('edge_3_4')).toBeUndefined()
+  })
+
+  it('no duplica nodos inexistentes ni registra historial', () => {
+    const { store } = createTestStore()
+    expect(store.getState().duplicateStep('fantasma')).toBeNull()
+    expect(store.getState().past).toHaveLength(0)
+  })
+
   it('elimina un paso, sus aristas y las ramas que lo referencian', () => {
     const { store } = createTestStore()
     store.getState().selectNode('node_2')
