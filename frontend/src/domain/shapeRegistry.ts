@@ -190,7 +190,7 @@ export const SHAPE_REGISTRY: Readonly<Record<ShapeType, ShapeDefinition>> = {
     defaultWidth: 96,
     defaultHeight: 96,
     ooxmlPreset: 'flowChartConnector',
-    diaType: 'Flowchart - Connector',
+    diaType: 'Flowchart - Ellipse',
   },
   offpage_connector: {
     type: 'offpage_connector',
@@ -290,7 +290,7 @@ export const SHAPE_REGISTRY: Readonly<Record<ShapeType, ShapeDefinition>> = {
     defaultWidth: 180,
     defaultHeight: 72,
     ooxmlPreset: 'flowChartOnlineStorage',
-    diaType: 'Flowchart - Data',
+    diaType: 'Flowchart - Data Source',
   },
   delay: {
     type: 'delay',
