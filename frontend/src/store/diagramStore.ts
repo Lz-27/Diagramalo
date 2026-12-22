@@ -77,6 +77,7 @@ export interface DiagramStoreState {
   addStep(input?: AddStepInput): string
   updateStepLabel(nodeId: string, label: string): void
   updateStepType(nodeId: string, type: ShapeType): void
+  duplicateStep(nodeId: string): string | null
   deleteStep(nodeId: string): void
   reorderSteps(orderedIds: readonly string[]): boolean
   setDecisionBranch(
@@ -326,6 +327,45 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
 
         commit(nextDocument, { branches })
         scheduleLayout()
+      },
+
+      duplicateStep: (nodeId) => {
+        const state = get()
+        const ordered = sortNodesByOrder(state.document.nodes)
+        const index = ordered.findIndex((node) => node.id === nodeId)
+        if (index === -1) {
+          return null
+        }
+
+        const source = ordered[index]
+        const id = nextNodeId(ordered)
+        const copy: DiagramNode = {
+          ...source,
+          id,
+          label: source.label.length > 0 ? `${source.label} (copia)` : 'Copia',
+          style: source.style ? { ...source.style } : source.style,
+        }
+        const nodes = withNormalizedOrders([
+          ...ordered.slice(0, index + 1),
+          copy,
+          ...ordered.slice(index + 1),
+        ])
+
+        // La copia de una decisión hereda sus destinos explícitos de rama.
+        const sourceBranches = state.branches[nodeId]
+        const branches =
+          source.type === 'decision' && sourceBranches
+            ? { ...state.branches, [id]: { ...sourceBranches } }
+            : state.branches
+
+        const nextDocument = rebuildDocumentEdges(
+          { ...state.document, nodes },
+          { branches, extraEdges: state.extraEdges },
+        )
+
+        commit(nextDocument, { branches, selectedNodeId: id })
+        scheduleLayout()
+        return id
       },
 
       deleteStep: (nodeId) => {
