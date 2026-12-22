@@ -102,11 +102,11 @@ Cuando el flujo está listo, puedes exportarlo como un archivo **nativo y 100% e
 
 ### Backend y exportadores (`backend/`)
 
-- **API REST con FastAPI + Pydantic v2:** validación estricta del contrato `DiagramDocument` (tipos permitidos, IDs únicos, referencias de aristas válidas, dimensiones positivas y valores finitos).
-- **Strategy Pattern para exportación:** `ExporterStrategy` + `factory.py` facilitan añadir nuevos formatos sin modificar el resto del sistema.
-- **Exportador Word (`DocxExporter`):** genera documentos `.docx` en memoria usando `python-docx` + `lxml` con un grupo DrawingML (`<wpg:wgp>`), presets `flowChart*`, colores/borde/texto editables, conectores `bentConnector3` anclados (`stCxn`/`endCxn`), etiquetas de rama y orientación automática (*portrait* para `TB`, *landscape* para `LR`).
-- **Exportador Dia (`DiaExporter`):** genera archivos `.dia` en XML comprimido con `gzip`, página `#A4#` con orientación dinámica, objetos `Flowchart - *`, conectores `Standard - ZigZagLine` con `<dia:connections>` enlazadas (manejo diferenciado de puntos de conexión para rombos) y etiquetas `Standard - Text`.
-- **Nombres de archivo seguros:** cabecera `Content-Disposition` con respaldo ASCII y codificación `filename*=UTF-8''` para títulos con tildes, espacios o caracteres especiales.
+- **API REST con FastAPI + Pydantic v2:** validación estricta del contrato `DiagramDocument` (tipos permitidos, IDs únicos, referencias de aristas válidas, dimensiones positivas y valores finitos) y endpoint `POST /api/validate` que devuelve `200` con diagnóstico estructurado (`valid`, `errors`) incluso cuando el IR tiene errores de validación (un JSON mal formado sigue respondiendo `422`).
+- **Strategy Pattern para exportación:** `DiagramExporter` (interfaz `base.py`), `factory.py` y `export_service.py` desacoplan la validación, la generación del binario y las cabeceras HTTP para añadir nuevos formatos sin modificar el resto del sistema.
+- **Exportador Word (`DocxExporter`):** genera documentos `.docx` en memoria usando `python-docx` + `lxml` con un grupo DrawingML (`<wpg:wgp>`), presets `flowChart*`, colores/borde/texto editables, conectores anclados (`stCxn`/`endCxn`; `bentConnector3` o `straightConnector1` si los puertos están alineados), etiquetas de rama y ajuste uniforme a página A4 con márgenes de 1.5 cm: orientación vertical por defecto y horizontal solo para diagramas `LR` más anchos que altos, sin ampliar por encima de 96 DPI.
+- **Exportador Dia (`DiaExporter`):** genera archivos `.dia` en XML comprimido con `gzip`, página `#A4#` con orientación dinámica (`is_portrait` solo para `TB`), objetos `Flowchart - *`, conectores `Standard - ZigZagLine` con `<dia:connections>` enlazadas mediante índices de conexión específicos por figura y etiquetas `Standard - Text`; las medidas se convierten a centímetros a 96 DPI.
+- **Servicio de exportación y nombres de archivo seguros:** `export_service.py` centraliza la validación y la exportación; la cabecera `Content-Disposition` incluye respaldo ASCII y codificación `filename*=UTF-8''` para títulos con tildes, espacios o caracteres especiales.
 
 ---
 
@@ -119,28 +119,32 @@ Diagramalo mantiene una **Fuente Única de Verdad (IR: `DiagramDocument`)** comp
 ```mermaid
 flowchart LR
     subgraph Frontend["Frontend (React 19 + TypeScript + Bootstrap 5)"]
-        UI["Panel Lateral + TopBar\n(Editor y ShapePicker 28 figuras)"]
-        Store["Zustand Store\n(IR + Undo/Redo + localStorage)"]
-        Layout["Motor Auto-Layout\n(ELK.js ortogonal N-S-E-W)"]
-        Canvas["Lienzo Central\n(@xyflow/react + SVG)"]
+        UI["Panel Lateral + TopBar<br/>(Editor y ShapePicker 28 figuras)"]
+        Store["Zustand Store<br/>(IR + Undo/Redo + localStorage)"]
+        Layout["Motor Auto-Layout<br/>(ELK.js ortogonal N-S-E-W)"]
+        Canvas["Lienzo Central<br/>(@xyflow/react + SVG)"]
     end
 
     subgraph Backend["Backend (Python + FastAPI + Pydantic v2)"]
-        API["REST API\nGET /api/health\nPOST /api/export/{format}"]
-        Registry["Shape Registry\n(shape_registry.py)"]
-        Factory["Exporter Factory\n(Strategy Pattern)"]
-        Docx["DocxExporter\n(python-docx + lxml + DrawingML)"]
-        Dia["DiaExporter\n(lxml + gzip + Dia XML)"]
+        API["REST API<br/>GET /api/health<br/>POST /api/validate<br/>POST /api/export/{format}"]
+        Registry["Shape Registry<br/>(shape_registry.py)"]
+        Service["Export Service<br/>(validación + nombres seguros)"]
+        Factory["Exporter Factory<br/>(Strategy Pattern)"]
+        Docx["DocxExporter<br/>(python-docx + lxml + DrawingML)"]
+        Dia["DiaExporter<br/>(lxml + gzip + Dia XML)"]
     end
 
     UI -->|"Acciones declarativas"| Store
     Store -->|"Grafo lógico"| Layout
     Layout -->|"Coordenadas x, y + rutas"| Canvas
     Store -->|"JSON IR (POST)"| API
-    API --> Factory
-    Factory --> Registry
+    API -->|"Valida IR"| Registry
+    API --> Service
+    Service --> Factory
     Factory --> Docx
     Factory --> Dia
+    Docx --> Registry
+    Dia --> Registry
     Docx -->|".docx editable"| Frontend
     Dia -->|".dia editable"| Frontend
 ```
@@ -149,8 +153,8 @@ flowchart LR
 
 - **Single Source of Truth:** el lienzo interactivo, el guardado JSON y ambos exportadores consumen exactamente el mismo esquema `DiagramDocument`.
 - **Paridad 1:1 del catálogo:** `frontend/src/domain/shapeRegistry.ts` y `backend/app/domain/shape_registry.py` comparten los mismos **28 identificadores (`type`)** y presets OOXML en el mismo orden. Un test automatizado en `pytest` verifica esta paridad en cada ejecución.
-- **Extensibilidad (`Strategy Pattern`):** agregar un formato nuevo (p. ej. `.svg`, `.drawio` o `.pdf`) solo requiere implementar `ExporterStrategy` y registrarlo en `backend/app/exporters/factory.py`.
-- **Determinismo del layout:** el frontend calcula y almacena `x`, `y`, `width` y `height` (en píxeles lógicos a 96 DPI) antes de exportar; el backend reescala proporcionalmente esos valores a EMU (`.docx`) o centímetros (`.dia`).
+- **Extensibilidad (`Strategy Pattern`):** agregar un formato nuevo (p. ej. `.svg`, `.drawio` o `.pdf`) solo requiere implementar `DiagramExporter` y registrarlo en `backend/app/exporters/factory.py`.
+- **Determinismo del layout:** el frontend calcula y almacena `x`, `y`, `width` y `height` (en píxeles lógicos a 96 DPI) antes de exportar; el backend reescala proporcionalmente esos valores mediante `units.py` a EMU (`.docx`) o centímetros (`.dia`).
 
 ---
 
@@ -193,7 +197,7 @@ Todas las figuras están definidas con paridad exacta entre TypeScript y Python,
 | 10 | `preparation` | Preparación | Procesos | 180×72 | `flowChartPreparation` | `Flowchart - Preparation` |
 | 11 | `manual_input` | Entrada manual | E/S y Manual | 180×64 | `flowChartManualInput` | `Flowchart - Manual Input` |
 | 12 | `manual_operation` | Operación manual | E/S y Manual | 180×64 | `flowChartManualOperation` | `Flowchart - Manual Operation` |
-| 13 | `connector` | Conector | Conectores y Lógica | 96×96 | `flowChartConnector` | `Flowchart - Connector` |
+| 13 | `connector` | Conector | Conectores y Lógica | 96×96 | `flowChartConnector` | `Flowchart - Ellipse` |
 | 14 | `offpage_connector` | Conector fuera de página | Conectores y Lógica | 140×96 | `flowChartOffpageConnector` | `Flowchart - Off Page Connector` |
 | 15 | `card` | Tarjeta | Datos | 180×64 | `flowChartPunchedCard` | `Flowchart - Punched Card` |
 | 16 | `punched_tape` | Cinta perforada | Datos | 180×64 | `flowChartPunchedTape` | `Flowchart - Punched Tape` |
@@ -203,7 +207,7 @@ Todas las figuras están definidas con paridad exacta entre TypeScript y Python,
 | 20 | `sort` | Ordenar | Conectores y Lógica | 140×88 | `flowChartSort` | `Flowchart - Sort` |
 | 21 | `extract` | Extraer | Conectores y Lógica | 140×80 | `flowChartExtract` | `Flowchart - Extract` |
 | 22 | `merge` | Combinar | Conectores y Lógica | 140×80 | `flowChartMerge` | `Flowchart - Merge` |
-| 23 | `stored_data` | Datos almacenados | Datos | 180×72 | `flowChartOnlineStorage` | `Flowchart - Data` |
+| 23 | `stored_data` | Datos almacenados | Datos | 180×72 | `flowChartOnlineStorage` | `Flowchart - Data Source` |
 | 24 | `delay` | Retraso | Procesos | 160×64 | `flowChartDelay` | `Flowchart - Delay` |
 | 25 | `sequential_access` | Acceso secuencial | Datos | 120×88 | `flowChartMagneticTape` | `Flowchart - Magnetic Tape` |
 | 26 | `magnetic_disk` | Disco magnético | Datos | 128×88 | `flowChartMagneticDisk` | `Flowchart - Magnetic Disk` |
@@ -255,20 +259,27 @@ Diagramalo/
 │   ├── app/
 │   │   ├── main.py                  # Instancia FastAPI, CORS y registro de rutas
 │   │   ├── api/
-│   │   │   └── routes.py            # GET /api/health y POST /api/export/{format_name}
+│   │   │   └── routes.py            # GET /api/health, POST /api/validate y /api/export/{format_name}
 │   │   ├── domain/
 │   │   │   ├── ir_models.py         # Modelos Pydantic v2 (espejo de ir.ts)
 │   │   │   └── shape_registry.py    # Catálogo maestro de 28 figuras (OOXML + Dia)
+│   │   ├── services/
+│   │   │   └── export_service.py    # Validación, nombres seguros y orquestación de exportación
 │   │   └── exporters/
-│   │       ├── base.py              # Interfaz abstracta ExporterStrategy
+│   │       ├── base.py              # Interfaz abstracta DiagramExporter
 │   │       ├── factory.py           # Registro y selector de exportadores
+│   │       ├── units.py             # Conversión px/EMU/cm y ajuste uniforme a página
 │   │       ├── docx_exporter.py     # Generador .docx (DrawingML / OOXML nativo)
 │   │       └── dia_exporter.py      # Generador .dia (XML Dia + gzip)
 │   └── tests/
 │       ├── test_health.py           # Pruebas de /api/health y CORS
 │       ├── test_ir_validation.py    # Validación Pydantic del contrato IR
 │       ├── test_shape_registry.py   # Integridad del catálogo y paridad TS ↔ Python
-│       └── test_exporters.py        # Validación de DOCX, Dia, 28 figuras y endpoints
+│       ├── test_units.py            # Conversión de unidades y ajuste a página
+│       ├── test_export_service.py   # Validación estructurada, nombres y artefactos
+│       ├── test_docx_exporter.py    # Exportación Word (DrawingML, conectores y ajuste A4)
+│       ├── test_dia_exporter.py     # Exportación Dia (gzip, rutas y conexiones)
+│       └── test_export_api.py       # Endpoints /api/validate y /api/export/{format_name}
 └── frontend/
     ├── package.json                 # Scripts y dependencias (gestionado con pnpm)
     ├── tsconfig.json                # Configuración de TypeScript
@@ -301,6 +312,7 @@ El backend expone documentación interactiva automática en **`http://localhost:
 | Método | Ruta | Descripción | Respuesta |
 |---|---|---|---|
 | `GET` | `/api/health` | Verifica disponibilidad, servicio y versión | `200 OK` — JSON `{ status, service, version }` |
+| `POST` | `/api/validate` | Valida un `DiagramDocument` y devuelve un diagnóstico estructurado | `200 OK` — JSON `{ valid, errors }` (cada error: `{ field, message, type, index }`) · `422` JSON mal formado |
 | `POST` | `/api/export/{format_name}` | Exporta un `DiagramDocument` a `docx` o `dia` | `200 OK` — binario con `Content-Disposition: attachment` · `404` formato no soportado · `422` IR inválido |
 
 ### Contrato IR (`DiagramDocument`)
@@ -328,6 +340,16 @@ El backend expone documentación interactiva automática en **`http://localhost:
         "stroke": "#2F5597",
         "textColor": "#FFFFFF"
       }
+    },
+    {
+      "id": "node_2",
+      "order": 1,
+      "type": "process",
+      "label": "Ejecutar proceso",
+      "x": 200,
+      "y": 144,
+      "width": 180,
+      "height": 64
     }
   ],
   "edges": [
@@ -359,6 +381,18 @@ El backend expone documentación interactiva automática en **`http://localhost:
 ```powershell
 # Comprobar salud del servicio
 Invoke-RestMethod http://localhost:8000/api/health
+
+# Validar un DiagramDocument guardado como diagrama.json (200 con { valid, errors })
+$body = Get-Content .\diagrama.json -Raw
+Invoke-RestMethod -Method Post http://localhost:8000/api/validate `
+  -ContentType 'application/json; charset=utf-8' `
+  -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+
+# Exportar a Word (.dia usa /api/export/dia y extensión .dia)
+Invoke-WebRequest -Method Post http://localhost:8000/api/export/docx `
+  -ContentType 'application/json; charset=utf-8' `
+  -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) `
+  -OutFile .\diagrama.docx
 ```
 
 ---
@@ -434,9 +468,9 @@ cd backend
 .\.venv\Scripts\python -m pytest
 ```
 
-Cubre `/api/health`, CORS, validación del IR, integridad de las 28 figuras, **paridad TS ↔ Python** y exportación binaria a `.docx` y `.dia` (incluyendo pruebas de catálogo completo con las 28 figuras y endpoints REST).
+Ocho archivos de prueba cubren `/api/health` y CORS, validación estructurada y del IR, integridad y **paridad TS ↔ Python** del catálogo, conversión de unidades, servicio de exportación, generación `.docx`/`.dia` con las 28 figuras y endpoints REST (`/api/validate` y `/api/export/{format_name}`).
 
-> **Estado verificado:** `58 passed` en la suite de backend.
+> **Estado verificado:** `110 passed` en la suite de backend (`pytest`).
 
 ### Frontend (`vitest`, `tsc`, `oxlint`, `vite build`)
 
@@ -456,10 +490,10 @@ pnpm run build      # typecheck + build de producción en dist/
 
 Gracias al patrón **Strategy** en `backend/app/exporters/`, añadir un formato como `.svg`, `.drawio` o `.pdf` requiere solo 2 pasos:
 
-1. Crear una subclase de `ExporterStrategy` en `backend/app/exporters/` implementando `format_name`, `media_type`, `file_extension` y `export(doc: DiagramDocument) -> bytes`.
-2. Registrar la instancia en `_EXPORTERS` dentro de `backend/app/exporters/factory.py`.
+1. Crear una subclase de `DiagramExporter` en `backend/app/exporters/` implementando las propiedades `media_type` y `file_extension` y el método `export(doc: DiagramDocument) -> bytes`.
+2. Registrar la instancia en `_EXPORTERS` dentro de `backend/app/exporters/factory.py` usando como clave el nombre del formato (el mismo que irá en `/api/export/{format_name}`).
 
-El endpoint `POST /api/export/{format_name}` la expondrá automáticamente.
+El endpoint `POST /api/export/{format_name}` la expondrá automáticamente; `export_service.py` se encarga del saneado del nombre, la cabecera `Content-Disposition` y el tipo MIME.
 
 ---
 
@@ -467,7 +501,6 @@ El endpoint `POST /api/export/{format_name}` la expondrá automáticamente.
 
 Consulta [`PLAN_DE_DESARROLLO.md`](PLAN_DE_DESARROLLO.md) para el diseño técnico completo por fases. Siguientes mejoras previstas:
 
-- Endpoint dedicado `POST /api/validate` para diagnóstico estructurado del IR desde el servidor.
 - Validación visual continua en Microsoft Word, LibreOffice Writer y Dia Diagram Editor para cada una de las 28 figuras.
 - Empaquetado con Docker / `docker-compose.yml` y pipeline de CI (`tsc --noEmit`, `oxlint`, `vite build`, `vitest`, `pytest`).
 - Nuevas estrategias de exportación: **SVG**, **PNG** y **Draw.io (`.drawio`)**.
