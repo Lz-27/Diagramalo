@@ -14,6 +14,11 @@
   background: #fbfcfe;
 }
 
+.flow-canvas .react-flow {
+  --xy-background-color: transparent;
+  background: transparent;
+}
+
 .flow-canvas .react-flow__pane {
   cursor: grab;
 }
@@ -270,6 +275,13 @@
 
 .flow-canvas .react-flow__attribution a {
   color: var(--muted);
+}
+
+/* En lienzos estrechos el minimapa taparía los nodos: se oculta. */
+@media (max-width: 900px) {
+  .flow-canvas .react-flow__minimap {
+    display: none;
+  }
 }
 
 /* ---------- Estado del lienzo ---------- */

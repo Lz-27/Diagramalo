@@ -139,7 +139,7 @@ function DiagramCanvasInner() {
     }
     const frame = requestAnimationFrame(() => {
       void fitView({
-        padding: 0.18,
+        padding: '14%',
         maxZoom: 1.25,
         duration: hasFittedRef.current ? 260 : 0,
       })
@@ -193,7 +193,7 @@ function DiagramCanvasInner() {
           minZoom={0.25}
           maxZoom={2}
           fitView
-          fitViewOptions={{ padding: 0.18, maxZoom: 1.25 }}
+          fitViewOptions={{ padding: '14%', maxZoom: 1.25 }}
           proOptions={{ hideAttribution: false }}
         >
           <Background
@@ -205,7 +205,7 @@ function DiagramCanvasInner() {
           <Controls
             position="bottom-left"
             showInteractive={false}
-            fitViewOptions={{ padding: 0.18, maxZoom: 1.25, duration: 220 }}
+            fitViewOptions={{ padding: '14%', maxZoom: 1.25, duration: 220 }}
           />
           <MiniMap
             position="bottom-right"
