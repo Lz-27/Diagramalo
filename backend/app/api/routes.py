@@ -1,6 +1,20 @@
-from fastapi import APIRouter
+"""Endpoints HTTP de validación y exportación de diagramas."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Body, HTTPException
+from fastapi.responses import Response
 
 from app import __version__
+from app.domain.ir_models import DiagramDocument
+from app.services.export_service import (
+    UnsupportedFormatError,
+    ValidationResult,
+    export_document,
+    validate_document,
+)
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -13,3 +27,24 @@ def health() -> dict[str, str]:
         "service": "diagramalo-backend",
         "version": __version__,
     }
+
+
+@router.post("/validate", response_model=ValidationResult)
+def validate(payload: Any = Body(...)) -> ValidationResult:
+    """Valida un DiagramDocument y devuelve un diagnóstico estructurado."""
+    return validate_document(payload)
+
+
+@router.post("/export/{format_name}")
+def export_diagram(format_name: str, document: DiagramDocument) -> Response:
+    """Exporta un DiagramDocument (IR) al formato solicitado (docx o dia)."""
+    try:
+        artifact = export_document(format_name, document)
+    except UnsupportedFormatError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    return Response(
+        content=artifact.content,
+        media_type=artifact.media_type,
+        headers={"Content-Disposition": artifact.content_disposition},
+    )

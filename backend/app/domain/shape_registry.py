@@ -161,7 +161,7 @@ SHAPE_DEFINITIONS: tuple[ShapeDefinition, ...] = (
         default_width=96,
         default_height=96,
         ooxml_preset="flowChartConnector",
-        dia_type="Flowchart - Connector",
+        dia_type="Flowchart - Ellipse",
     ),
     ShapeDefinition(
         type="offpage_connector",
@@ -261,7 +261,7 @@ SHAPE_DEFINITIONS: tuple[ShapeDefinition, ...] = (
         default_width=180,
         default_height=72,
         ooxml_preset="flowChartOnlineStorage",
-        dia_type="Flowchart - Data",
+        dia_type="Flowchart - Data Source",
     ),
     ShapeDefinition(
         type="delay",
