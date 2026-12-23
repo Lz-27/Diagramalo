@@ -312,3 +312,76 @@ def test_docx_applies_custom_node_colors_and_handles_empty_diagram() -> None:
     word_doc = WordDocument(BytesIO(raw))
     assert any("Diagrama vacío." in p.text for p in word_doc.paragraphs)
     assert empty_root.find(f".//{{{NS_W}}}drawing") is None
+
+
+def test_docx_stress_exports_28_shapes_with_edges_and_connectors() -> None:
+    nodes = [
+        {
+            "id": f"s_{i}",
+            "order": i,
+            "type": shape.type,
+            "label": shape.name_es,
+            "x": (i % 4) * 240,
+            "y": (i // 4) * 160,
+            "width": shape.default_width,
+            "height": shape.default_height,
+        }
+        for i, shape in enumerate(SHAPE_DEFINITIONS)
+    ]
+    edges = [
+        {
+            "id": f"e_{i}",
+            "source": f"s_{i}",
+            "target": f"s_{i + 1}",
+            "sourceHandle": "bottom",
+            "targetHandle": "top",
+            "label": "",
+            "type": "orthogonal",
+        }
+        for i in range(len(nodes) - 1)
+    ]
+    edges.append(
+        {
+            "id": "e_loop",
+            "source": "s_2",
+            "target": "s_1",
+            "sourceHandle": "right",
+            "targetHandle": "right",
+            "label": "No",
+            "type": "orthogonal",
+        }
+    )
+    payload = {
+        "meta": {"title": "Estrés 28 DOCX", "direction": "TB"},
+        "nodes": nodes,
+        "edges": edges,
+    }
+
+    raw, xml_root = _export_xml(payload)
+
+    presets_by_name = _wsp_presets_by_name(xml_root)
+    assert [presets_by_name[f"s_{i}"] for i in range(28)] == [
+        shape.ooxml_preset for shape in SHAPE_DEFINITIONS
+    ]
+    connector_presets = [presets_by_name[edge["id"]] for edge in edges]
+    assert len(connector_presets) == 28
+    assert set(connector_presets) <= {"straightConnector1", "bentConnector3"}
+    assert "bentConnector3" in connector_presets
+
+    st_cxns = xml_root.findall(f".//{{{NS_A}}}stCxn")
+    end_cxns = xml_root.findall(f".//{{{NS_A}}}endCxn")
+    assert len(st_cxns) == 28
+    assert len(end_cxns) == 28
+    node_ooxml_ids = {str(10 + index) for index in range(28)}
+    assert {el.get("id") for el in st_cxns} <= node_ooxml_ids
+    assert {el.get("id") for el in end_cxns} <= node_ooxml_ids
+    assert {el.get("idx") for el in st_cxns} <= {"0", "1", "2", "3"}
+    assert {el.get("idx") for el in end_cxns} <= {"0", "1", "2", "3"}
+
+    text_runs = [el.text or "" for el in xml_root.findall(f".//{{{NS_W}}}t")]
+    for shape in SHAPE_DEFINITIONS:
+        assert shape.name_es in text_runs
+    assert "No" in text_runs
+
+    word_doc = WordDocument(BytesIO(raw))
+    assert any("Estrés 28 DOCX" in p.text for p in word_doc.paragraphs)
