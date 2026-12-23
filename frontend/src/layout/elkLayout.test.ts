@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { createDemoTemplate } from '../domain/demoTemplate.ts'
+import { computeNodeHeight } from '../domain/nodeSizing.ts'
 import type { DiagramDocument } from '../domain/ir.ts'
 import { diagramDocumentSchema } from '../domain/ir.ts'
 import { ElkLayoutEngine } from './elkLayout.ts'
-import type { LayoutPoint, LayoutResult } from './layoutEngine.ts'
+import { rotateEdgeHandles, type LayoutPoint, type LayoutResult } from './layoutEngine.ts'
 
 function boxesOverlap(a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
@@ -117,6 +118,39 @@ describe('ElkLayoutEngine', () => {
     }
     for (const route of layout.edgeRoutes) {
       expectOrthogonalPolyline(route.points)
+    }
+  })
+
+  it('respeta alturas ampliadas por etiquetas largas en TB y LR sin solapamientos', async () => {
+    const engine = new ElkLayoutEngine()
+    const longLabel =
+      'Revisar toda la documentación de la solicitud y comprobar cada requisito antes de continuar con la aprobación final'
+
+    for (const direction of ['TB', 'LR'] as const) {
+      const document = createDemoTemplate()
+      document.meta.direction = direction
+      if (direction === 'LR') {
+        document.edges = rotateEdgeHandles(document.edges)
+      }
+      const decision = document.nodes.find((node) => node.id === 'node_3')!
+      const expandedHeight = computeNodeHeight(decision.type, longLabel, decision.width)
+      expect(expandedHeight).toBeGreaterThan(decision.height)
+      decision.label = longLabel
+      decision.height = expandedHeight
+
+      const layout = await engine.layout(document)
+      const laidOutDecision = layout.nodes.find((node) => node.id === 'node_3')!
+      expect(laidOutDecision.height).toBe(expandedHeight)
+
+      for (let i = 0; i < layout.nodes.length; i += 1) {
+        for (let j = i + 1; j < layout.nodes.length; j += 1) {
+          expect(boxesOverlap(layout.nodes[i], layout.nodes[j])).toBe(false)
+        }
+      }
+      for (const route of layout.edgeRoutes) {
+        expectOrthogonalPolyline(route.points)
+        expectPointOnPolyline(route.labelPoint, route.points)
+      }
     }
   })
 
