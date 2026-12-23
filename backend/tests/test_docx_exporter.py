@@ -14,9 +14,16 @@ from app.exporters.docx_exporter import (
     NS_A,
     NS_W,
     NS_WP,
+    NS_WPG,
     NS_WPS,
     DocxExporter,
 )
+
+REQUIRED_PARTS = {
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "word/document.xml",
+}
 
 
 def _reference_payload(direction: str = "TB") -> dict[str, Any]:
@@ -89,26 +96,63 @@ def _reference_payload(direction: str = "TB") -> dict[str, Any]:
     }
 
 
+def _validate_docx_package(raw: bytes) -> bytes:
+    assert raw[:2] == b"PK"
+    with zipfile.ZipFile(BytesIO(raw)) as zf:
+        assert zf.testzip() is None
+        names = set(zf.namelist())
+        assert REQUIRED_PARTS <= names
+
+        content_types = etree.fromstring(zf.read("[Content_Types].xml"))
+        document_override = content_types.find(
+            ".//{*}Override[@PartName='/word/document.xml']"
+        )
+        assert document_override is not None
+        assert document_override.get("ContentType") == (
+            "application/vnd.openxmlformats-officedocument."
+            "wordprocessingml.document.main+xml"
+        )
+
+        xml_parts = [
+            name for name in names if name.endswith((".xml", ".rels"))
+        ]
+        assert "word/document.xml" in xml_parts
+        for part_name in xml_parts:
+            etree.fromstring(zf.read(part_name))
+
+        return zf.read("word/document.xml")
+
+
 def _export_xml(payload: dict[str, Any]) -> tuple[bytes, etree._Element]:
     raw = DocxExporter().export(DiagramDocument.model_validate(payload))
-    with zipfile.ZipFile(BytesIO(raw)) as zf:
-        assert "[Content_Types].xml" in zf.namelist()
-        xml_root = etree.fromstring(zf.read("word/document.xml"))
+    xml_root = etree.fromstring(_validate_docx_package(raw))
     return raw, xml_root
+
+
+def _wsp_presets_by_name(xml_root: etree._Element) -> dict[str, str]:
+    presets: dict[str, str] = {}
+    for wsp in xml_root.findall(f".//{{{NS_WPS}}}wsp"):
+        c_nv_pr = wsp.find(f"{{{NS_WPS}}}cNvPr")
+        prst_geom = wsp.find(f"{{{NS_WPS}}}spPr/{{{NS_A}}}prstGeom")
+        if c_nv_pr is not None and prst_geom is not None:
+            presets[c_nv_pr.get("name") or ""] = prst_geom.get("prst") or ""
+    return presets
 
 
 def test_docx_generates_valid_ooxml_with_native_shapes_and_connectors() -> None:
     raw, xml_root = _export_xml(_reference_payload())
 
-    presets = [el.get("prst") for el in xml_root.findall(f".//{{{NS_A}}}prstGeom")]
-    for expected in (
+    presets_by_name = _wsp_presets_by_name(xml_root)
+    assert [presets_by_name[name] for name in ("n1", "n2", "n3", "n4", "n5")] == [
         "flowChartTerminator",
         "flowChartProcess",
         "flowChartDecision",
         "flowChartDisplay",
-    ):
-        assert expected in presets
+        "flowChartTerminator",
+    ]
+    assert xml_root.find(f".//{{{NS_WPG}}}wgp") is not None
 
+    presets = [el.get("prst") for el in xml_root.findall(f".//{{{NS_A}}}prstGeom")]
     # Todas las aristas del demo están alineadas verticalmente.
     assert presets.count("straightConnector1") == 4
     assert "bentConnector3" not in presets
@@ -131,6 +175,24 @@ def test_docx_generates_valid_ooxml_with_native_shapes_and_connectors() -> None:
     assert "e3_label" in wsp_names
 
     assert raw[:2] == b"PK"
+
+
+def test_docx_zip_has_required_parts_and_only_well_formed_xml() -> None:
+    raw = DocxExporter().export(DiagramDocument.model_validate(_reference_payload()))
+
+    with zipfile.ZipFile(BytesIO(raw)) as zf:
+        bad_member = zf.testzip()
+        assert bad_member is None
+        names = set(zf.namelist())
+        assert REQUIRED_PARTS <= names
+        xml_parts = [name for name in names if name.endswith((".xml", ".rels"))]
+        assert len(xml_parts) >= 4
+        for part_name in xml_parts:
+            etree.fromstring(zf.read(part_name))
+
+        document = etree.fromstring(zf.read("word/document.xml"))
+        assert document.tag == f"{{{NS_W}}}document"
+        assert document.find(f".//{{{NS_W}}}drawing") is not None
 
 
 def test_docx_uses_bent_connector_when_handles_are_not_aligned() -> None:
