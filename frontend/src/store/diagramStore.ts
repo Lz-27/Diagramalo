@@ -21,6 +21,10 @@ import {
   formatValidationIssues,
   safeValidateDiagramDocument,
 } from '../domain/ir.ts'
+import {
+  fitDocumentNodesToLabels,
+  fitNodeToLabel,
+} from '../domain/nodeSizing.ts'
 import { getShapeDefinition, type ShapeType } from '../domain/shapeRegistry.ts'
 import {
   DEFAULT_THEME_ID,
@@ -156,7 +160,7 @@ function loadInitialDocument(
   storageKey: string,
 ): DiagramDocument {
   if (options.initialDocument) {
-    return normalizeDocumentOrders(options.initialDocument)
+    return fitDocumentNodesToLabels(normalizeDocumentOrders(options.initialDocument))
   }
 
   if (storage) {
@@ -165,7 +169,7 @@ function loadInitialDocument(
       if (raw) {
         const validation = safeValidateDiagramDocument(JSON.parse(raw))
         if (validation.success) {
-          return normalizeDocumentOrders(validation.data)
+          return fitDocumentNodesToLabels(normalizeDocumentOrders(validation.data))
         }
       }
     } catch {
@@ -173,7 +177,7 @@ function loadInitialDocument(
     }
   }
 
-  return createDemoTemplate()
+  return fitDocumentNodesToLabels(createDemoTemplate())
 }
 
 /**
@@ -252,19 +256,20 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           insertAt = anchorIndex + 1
         }
 
-        const node: DiagramNode = {
+        const label =
+          input.label ??
+          (type === 'decision' ? '¿Condición?' : nextStepLabel(state.document.nodes))
+        const node = fitNodeToLabel({
           id,
           order: insertAt,
           type,
-          label:
-            input.label ??
-            (type === 'decision' ? '¿Condición?' : nextStepLabel(state.document.nodes)),
+          label,
           x: 0,
           y: 0,
           width: shape.defaultWidth,
           height: shape.defaultHeight,
           style: getNodeStyle(themeId, type),
-        }
+        })
         const nodes = withNormalizedOrders([
           ...ordered.slice(0, insertAt),
           node,
@@ -286,13 +291,17 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         if (!node || node.label === label) {
           return
         }
+        const resized = fitNodeToLabel({ ...node, label })
         const nextDocument: DiagramDocument = {
           ...state.document,
           nodes: state.document.nodes.map((candidate) =>
-            candidate.id === nodeId ? { ...candidate, label } : candidate,
+            candidate.id === nodeId ? resized : candidate,
           ),
         }
         commit(nextDocument)
+        if (resized.height !== node.height) {
+          scheduleLayout()
+        }
       },
 
       updateStepType: (nodeId, type) => {
@@ -305,13 +314,13 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         const themeId = resolveThemeId(state.document.meta.theme) ?? DEFAULT_THEME_ID
         const nodes = state.document.nodes.map((candidate) =>
           candidate.id === nodeId
-            ? {
+            ? fitNodeToLabel({
                 ...candidate,
                 type,
                 width: shape.defaultWidth,
                 height: shape.defaultHeight,
                 style: getNodeStyle(themeId, type),
-              }
+              })
             : candidate,
         )
 
@@ -339,12 +348,12 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
 
         const source = ordered[index]
         const id = nextNodeId(ordered)
-        const copy: DiagramNode = {
+        const copy = fitNodeToLabel({
           ...source,
           id,
           label: source.label.length > 0 ? `${source.label} (copia)` : 'Copia',
           style: source.style ? { ...source.style } : source.style,
-        }
+        })
         const nodes = withNormalizedOrders([
           ...ordered.slice(0, index + 1),
           copy,
@@ -546,7 +555,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
       },
 
       loadTemplate: () => {
-        const document = createDemoTemplate()
+        const document = fitDocumentNodesToLabels(createDemoTemplate())
         const structure = extractFlowStructure(document)
         commit(document, {
           branches: structure.branches,
@@ -570,7 +579,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           return { ok: false, errors: formatValidationIssues(validation.error) }
         }
 
-        const imported = normalizeDocumentOrders(validation.data)
+        const imported = fitDocumentNodesToLabels(normalizeDocumentOrders(validation.data))
         const structure = extractFlowStructure(imported)
         commit(imported, {
           branches: structure.branches,

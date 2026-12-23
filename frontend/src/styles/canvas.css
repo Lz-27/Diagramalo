@@ -77,11 +77,8 @@
 }
 
 .flow-node__label span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  display: block;
   max-width: 100%;
-  overflow: hidden;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
