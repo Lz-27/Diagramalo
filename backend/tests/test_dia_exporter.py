@@ -174,6 +174,45 @@ def test_dia_generates_valid_gzipped_xml_with_nodes_edges_and_label() -> None:
     assert len(root.findall(".//dia:connection", NS)) == 8
 
 
+def test_dia_gzipped_payload_is_valid_xml_with_diagram_nodes_and_connections() -> None:
+    raw = DiaExporter().export(DiagramDocument.model_validate(_reference_payload()))
+    assert raw[:2] == b"\x1f\x8b"
+
+    xml_bytes = gzip.decompress(raw)
+    assert xml_bytes.lstrip().startswith(b"<?xml")
+    root = etree.fromstring(xml_bytes)
+    assert root.tag == f"{{{DIA_NS}}}diagram"
+
+    layer = root.find("dia:layer", NS)
+    assert layer is not None
+    objects = root.findall(".//dia:object", NS)
+    assert len(objects) == 10  # 5 figuras + 4 aristas + 1 etiqueta "Sí"
+
+    shape_objects = [
+        obj for obj in objects if (obj.get("type") or "").startswith("Flowchart - ")
+    ]
+    edge_objects = [
+        obj for obj in objects if obj.get("type") == "Standard - ZigZagLine"
+    ]
+    label_objects = [
+        obj for obj in objects if obj.get("type") == "Standard - Text"
+    ]
+    assert len(shape_objects) == 5
+    assert len(edge_objects) == 4
+    assert len(label_objects) == 1
+
+    object_ids = {obj.get("id") for obj in objects}
+    connections = root.findall(".//dia:connections/dia:connection", NS)
+    assert len(connections) == 8
+    for connection in connections:
+        assert connection.get("to") in object_ids
+        assert connection.get("connection", "").isdigit()
+    for edge_obj in edge_objects:
+        edge_connections = edge_obj.findall("dia:connections/dia:connection", NS)
+        assert len(edge_connections) == 2
+        assert [conn.get("handle") for conn in edge_connections] == ["0", "1"]
+
+
 def test_dia_connections_use_real_shape_connection_indices() -> None:
     root = _export_root(_reference_payload())
     objs = _objects_by_id(root)
@@ -431,3 +470,85 @@ def test_dia_supports_all_28_shapes_with_expected_types_and_styles() -> None:
     assert second.find("dia:attribute[@name='inner_color']/dia:color", NS).get("val") == "#4472c4"
     assert second.find("dia:attribute[@name='border_color']/dia:color", NS).get("val") == "#2f5597"
     assert second.find("dia:attribute[@name='text']/dia:composite/dia:attribute[@name='color']/dia:color", NS).get("val") == "#ffffff"
+
+
+def test_dia_stress_exports_28_shapes_with_edges_and_connections() -> None:
+    nodes = [
+        {
+            "id": f"s_{i}",
+            "order": i,
+            "type": shape.type,
+            "label": shape.name_es,
+            "x": (i % 4) * 260,
+            "y": (i // 4) * 160,
+            "width": shape.default_width,
+            "height": shape.default_height,
+        }
+        for i, shape in enumerate(SHAPE_DEFINITIONS)
+    ]
+    edges = [
+        {
+            "id": f"e_{i}",
+            "source": f"s_{i}",
+            "target": f"s_{i + 1}",
+            "sourceHandle": "bottom",
+            "targetHandle": "top",
+            "label": "",
+            "type": "orthogonal",
+        }
+        for i in range(len(nodes) - 1)
+    ]
+    edges.append(
+        {
+            "id": "e_loop",
+            "source": "s_2",
+            "target": "s_1",
+            "sourceHandle": "right",
+            "targetHandle": "right",
+            "label": "No",
+            "type": "orthogonal",
+        }
+    )
+    payload = {
+        "meta": {"title": "Estrés 28 Dia", "direction": "TB"},
+        "nodes": nodes,
+        "edges": edges,
+    }
+
+    raw = DiaExporter().export(DiagramDocument.model_validate(payload))
+    assert raw[:2] == b"\x1f\x8b"
+    root = etree.fromstring(gzip.decompress(raw))
+    assert root.tag == f"{{{DIA_NS}}}diagram"
+
+    objects = root.findall(".//dia:object", NS)
+    shape_objects = [
+        obj for obj in objects if (obj.get("type") or "").startswith("Flowchart - ")
+    ]
+    edge_objects = [
+        obj for obj in objects if obj.get("type") == "Standard - ZigZagLine"
+    ]
+    label_objects = [
+        obj for obj in objects if obj.get("type") == "Standard - Text"
+    ]
+
+    assert [obj.get("type") for obj in shape_objects] == [
+        shape.dia_type for shape in SHAPE_DEFINITIONS
+    ]
+    assert len(edge_objects) == 28
+    assert len(label_objects) == 1
+    assert label_objects[0].find(".//dia:string", NS).text == "#No#"
+    assert len(objects) == 28 + 28 + 1
+
+    shape_ids = {obj.get("id") for obj in shape_objects}
+    for edge_obj in edge_objects:
+        connections = edge_obj.findall("dia:connections/dia:connection", NS)
+        assert len(connections) == 2
+        assert [conn.get("handle") for conn in connections] == ["0", "1"]
+        assert all(conn.get("to") in shape_ids for conn in connections)
+        assert all(int(conn.get("connection")) >= 0 for conn in connections)
+        _assert_orthogonal_route(edge_obj)
+
+    assert len(root.findall(".//dia:connections/dia:connection", NS)) == 28 * 2
+    loop_edge = _objects_by_id(root)["E27"]
+    # Decisión (O2) sale por right=4 hacia el proceso (O1), que recibe por right=8.
+    assert _connection_pairs(loop_edge) == [("O2", "4"), ("O1", "8")]
