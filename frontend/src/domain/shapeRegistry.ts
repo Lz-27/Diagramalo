@@ -1,9 +1,10 @@
 /**
- * Catálogo maestro de las 28 figuras estándar (ISO / OOXML / Dia).
+ * Catálogo maestro de las 31 figuras: 28 estándar (ISO / OOXML / Dia) y las
+ * 3 estructuras repetitivas (PARA, MIENTRAS y HACER MIENTRAS).
  *
  * Este registro es el espejo en TypeScript de
  * `backend/app/domain/shape_registry.py`. Ambos deben mantener exactamente los
- * mismos 28 identificadores (`type`).
+ * mismos 31 identificadores (`type`).
  */
 
 export const SHAPE_CATEGORIES = [
@@ -13,6 +14,7 @@ export const SHAPE_CATEGORIES = [
   'Documentos',
   'E/S y Manual',
   'Conectores y Lógica',
+  'Ciclos',
 ] as const
 
 export type ShapeCategory = (typeof SHAPE_CATEGORIES)[number]
@@ -46,6 +48,9 @@ export const SHAPE_TYPES = [
   'magnetic_disk',
   'direct_access',
   'display',
+  'for_loop',
+  'while_loop',
+  'do_while_loop',
 ] as const
 
 export type ShapeType = (typeof SHAPE_TYPES)[number]
@@ -339,6 +344,39 @@ export const SHAPE_REGISTRY: Readonly<Record<ShapeType, ShapeDefinition>> = {
     description: 'Pantalla de visualización con punta izquierda y lado derecho redondeado.',
     defaultWidth: 180,
     defaultHeight: 72,
+    ooxmlPreset: 'flowChartDisplay',
+    diaType: 'Flowchart - Display',
+  },
+  for_loop: {
+    type: 'for_loop',
+    nameEs: 'PARA (FOR)',
+    category: 'Ciclos',
+    description:
+      'Ciclo controlado por contador: Variable = Valor Inicial, Valor Final, Operador (hexágono alargado).',
+    defaultWidth: 200,
+    defaultHeight: 72,
+    ooxmlPreset: 'flowChartPreparation',
+    diaType: 'Flowchart - Preparation',
+  },
+  while_loop: {
+    type: 'while_loop',
+    nameEs: 'MIENTRAS (WHILE)',
+    category: 'Ciclos',
+    description:
+      'Ciclo con condición al inicio: repite el cuerpo mientras la condición sea verdadera (pentágono invertido).',
+    defaultWidth: 180,
+    defaultHeight: 80,
+    ooxmlPreset: 'flowChartDisplay',
+    diaType: 'Flowchart - Display',
+  },
+  do_while_loop: {
+    type: 'do_while_loop',
+    nameEs: 'HACER MIENTRAS (DO WHILE)',
+    category: 'Ciclos',
+    description:
+      'Ciclo con condición al final: ejecuta el cuerpo al menos una vez y repite mientras la condición sea verdadera (pentágono invertido).',
+    defaultWidth: 180,
+    defaultHeight: 80,
     ooxmlPreset: 'flowChartDisplay',
     diaType: 'Flowchart - Display',
   },

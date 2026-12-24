@@ -1,7 +1,8 @@
-"""Catálogo maestro de las 28 figuras estándar (ISO / OOXML / Dia).
+"""Catálogo maestro de las 31 figuras: 28 estándar (ISO / OOXML / Dia) y las
+3 estructuras repetitivas (PARA, MIENTRAS y HACER MIENTRAS).
 
 Este registro es el espejo en Python de ``frontend/src/domain/shapeRegistry.ts``.
-Ambos deben mantener exactamente los mismos 28 identificadores (``type``).
+Ambos deben mantener exactamente los mismos 31 identificadores (``type``).
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ SHAPE_CATEGORIES: tuple[str, ...] = (
     "Documentos",
     "E/S y Manual",
     "Conectores y Lógica",
+    "Ciclos",
 )
 
 SHAPE_DEFINITIONS: tuple[ShapeDefinition, ...] = (
@@ -310,6 +312,45 @@ SHAPE_DEFINITIONS: tuple[ShapeDefinition, ...] = (
         description="Pantalla de visualización con punta izquierda y lado derecho redondeado.",
         default_width=180,
         default_height=72,
+        ooxml_preset="flowChartDisplay",
+        dia_type="Flowchart - Display",
+    ),
+    ShapeDefinition(
+        type="for_loop",
+        name_es="PARA (FOR)",
+        category="Ciclos",
+        description=(
+            "Ciclo controlado por contador: Variable = Valor Inicial, Valor Final, "
+            "Operador (hexágono alargado)."
+        ),
+        default_width=200,
+        default_height=72,
+        ooxml_preset="flowChartPreparation",
+        dia_type="Flowchart - Preparation",
+    ),
+    ShapeDefinition(
+        type="while_loop",
+        name_es="MIENTRAS (WHILE)",
+        category="Ciclos",
+        description=(
+            "Ciclo con condición al inicio: repite el cuerpo mientras la condición "
+            "sea verdadera (pentágono invertido)."
+        ),
+        default_width=180,
+        default_height=80,
+        ooxml_preset="flowChartDisplay",
+        dia_type="Flowchart - Display",
+    ),
+    ShapeDefinition(
+        type="do_while_loop",
+        name_es="HACER MIENTRAS (DO WHILE)",
+        category="Ciclos",
+        description=(
+            "Ciclo con condición al final: ejecuta el cuerpo al menos una vez y "
+            "repite mientras la condición sea verdadera (pentágono invertido)."
+        ),
+        default_width=180,
+        default_height=80,
         ooxml_preset="flowChartDisplay",
         dia_type="Flowchart - Display",
     ),
