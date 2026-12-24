@@ -227,7 +227,7 @@ def test_docx_uses_a4_portrait_with_1_5_cm_margins_for_tall_tb_diagram() -> None
     assert int(extent.get("cx")) <= Cm(21.0) - 2 * Cm(1.5)
 
 
-def test_docx_catalog_of_31_shapes_uses_landscape_and_all_presets() -> None:
+def test_docx_catalog_of_32_shapes_uses_landscape_and_all_presets() -> None:
     nodes = [
         {
             "id": f"s_{i}",
@@ -243,7 +243,7 @@ def test_docx_catalog_of_31_shapes_uses_landscape_and_all_presets() -> None:
     ]
     raw, xml_root = _export_xml(
         {
-            "meta": {"title": "Catálogo 31", "direction": "LR"},
+            "meta": {"title": "Catálogo 32", "direction": "LR"},
             "nodes": nodes,
             "edges": [],
         }
@@ -314,7 +314,7 @@ def test_docx_applies_custom_node_colors_and_handles_empty_diagram() -> None:
     assert empty_root.find(f".//{{{NS_W}}}drawing") is None
 
 
-def test_docx_stress_exports_31_shapes_with_edges_and_connectors() -> None:
+def test_docx_stress_exports_32_shapes_with_edges_and_connectors() -> None:
     nodes = [
         {
             "id": f"s_{i}",
@@ -352,7 +352,7 @@ def test_docx_stress_exports_31_shapes_with_edges_and_connectors() -> None:
         }
     )
     payload = {
-        "meta": {"title": "Estrés 31 DOCX", "direction": "TB"},
+        "meta": {"title": "Estrés 32 DOCX", "direction": "TB"},
         "nodes": nodes,
         "edges": edges,
     }
@@ -384,4 +384,4 @@ def test_docx_stress_exports_31_shapes_with_edges_and_connectors() -> None:
     assert "No" in text_runs
 
     word_doc = WordDocument(BytesIO(raw))
-    assert any("Estrés 31 DOCX" in p.text for p in word_doc.paragraphs)
+    assert any("Estrés 32 DOCX" in p.text for p in word_doc.paragraphs)

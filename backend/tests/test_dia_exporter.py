@@ -426,7 +426,7 @@ def test_dia_edge_and_label_metadata_are_complete() -> None:
     assert edge.find("dia:attribute[@name='line_width']/dia:real", NS) is not None
 
 
-def test_dia_supports_all_31_shapes_with_expected_types_and_styles() -> None:
+def test_dia_supports_all_32_shapes_with_expected_types_and_styles() -> None:
     nodes = [
         {
             "id": f"s_{i}",
@@ -446,7 +446,7 @@ def test_dia_supports_all_31_shapes_with_expected_types_and_styles() -> None:
         for i, shape in enumerate(SHAPE_DEFINITIONS)
     ]
     payload = {
-        "meta": {"title": "Catálogo 31 Dia", "direction": "TB"},
+        "meta": {"title": "Catálogo 32 Dia", "direction": "TB"},
         "nodes": nodes,
         "edges": [],
     }
@@ -472,7 +472,7 @@ def test_dia_supports_all_31_shapes_with_expected_types_and_styles() -> None:
     assert second.find("dia:attribute[@name='text']/dia:composite/dia:attribute[@name='color']/dia:color", NS).get("val") == "#ffffff"
 
 
-def test_dia_stress_exports_31_shapes_with_edges_and_connections() -> None:
+def test_dia_stress_exports_32_shapes_with_edges_and_connections() -> None:
     nodes = [
         {
             "id": f"s_{i}",
@@ -510,7 +510,7 @@ def test_dia_stress_exports_31_shapes_with_edges_and_connections() -> None:
         }
     )
     payload = {
-        "meta": {"title": "Estrés 31 Dia", "direction": "TB"},
+        "meta": {"title": "Estrés 32 Dia", "direction": "TB"},
         "nodes": nodes,
         "edges": edges,
     }
