@@ -3,6 +3,7 @@ import type { StoreApi, UseBoundStore } from 'zustand'
 import { createDemoTemplate } from '../domain/demoTemplate.ts'
 import {
   extractFlowStructure,
+  isLoopControlType,
   normalizeDocumentOrders,
   rebuildDocumentEdges,
   sortNodesByOrder,
@@ -10,6 +11,8 @@ import {
   type BranchLabel,
   type DecisionBranchMap,
   type DecisionBranches,
+  type LoopConnection,
+  type LoopConnectionMap,
 } from '../domain/flowStructure.ts'
 import type {
   DiagramDocument,
@@ -70,6 +73,7 @@ export interface ImportResult {
 export interface DiagramStoreState {
   document: DiagramDocument
   branches: DecisionBranchMap
+  loops: LoopConnectionMap
   extraEdges: readonly DiagramEdge[]
   layout: LayoutResult | null
   layoutStatus: LayoutStatus
@@ -89,6 +93,7 @@ export interface DiagramStoreState {
     branchLabel: BranchLabel,
     targetNodeId: string | null,
   ): boolean
+  setLoopConnector(nodeId: string, connectorNodeId: string | null): boolean
   setDirection(direction: Direction): void
   setTheme(themeId: ThemeId | string): boolean
   setTitle(title: string): void
@@ -104,7 +109,7 @@ export interface DiagramStoreState {
 export type DiagramStore = UseBoundStore<StoreApi<DiagramStoreState>>
 
 type CommitOverrides = Partial<
-  Pick<DiagramStoreState, 'branches' | 'extraEdges' | 'selectedNodeId'>
+  Pick<DiagramStoreState, 'branches' | 'loops' | 'extraEdges' | 'selectedNodeId'>
 >
 
 function resolveDefaultStorage(): StorageLike | null {
@@ -130,6 +135,40 @@ function withoutKey<T>(record: Readonly<Record<string, T>>, key: string): Record
     }
   }
   return copy
+}
+
+/** Descarta la configuración de un control repetitivo y las referencias a un conector eliminado. */
+function withoutLoopNode(loops: LoopConnectionMap, nodeId: string): LoopConnectionMap {
+  const next: Record<string, LoopConnection> = {}
+  let changed = false
+  for (const [loopId, entry] of Object.entries(loops)) {
+    if (loopId === nodeId || entry.connector === nodeId) {
+      changed = true
+      continue
+    }
+    next[loopId] = entry
+  }
+  return changed ? next : loops
+}
+
+function withoutLoopKey(loops: LoopConnectionMap, nodeId: string): LoopConnectionMap {
+  return loops[nodeId] ? withoutKey(loops, nodeId) : loops
+}
+
+function withoutConnectorReferences(
+  loops: LoopConnectionMap,
+  nodeId: string,
+): LoopConnectionMap {
+  let changed = false
+  const next: Record<string, LoopConnection> = {}
+  for (const [loopId, entry] of Object.entries(loops)) {
+    if (entry.connector === nodeId) {
+      changed = true
+      continue
+    }
+    next[loopId] = entry
+  }
+  return changed ? next : loops
 }
 
 function nextNodeId(nodes: readonly DiagramNode[]): string {
@@ -203,6 +242,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
       set({
         document: nextDocument,
         branches: overrides.branches ?? previous.branches,
+        loops: overrides.loops ?? previous.loops,
         extraEdges: overrides.extraEdges ?? previous.extraEdges,
         selectedNodeId:
           overrides.selectedNodeId === undefined
@@ -222,6 +262,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
     return {
       document: initialDocument,
       branches: initialStructure.branches,
+      loops: initialStructure.loops ?? {},
       extraEdges: initialStructure.extraEdges,
       layout: null,
       layoutStatus: 'idle',
@@ -258,7 +299,13 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
 
         const label =
           input.label ??
-          (type === 'decision' ? '¿Condición?' : nextStepLabel(state.document.nodes))
+          (type === 'decision'
+            ? '¿Condición?'
+            : type === 'for_loop'
+              ? 'Item = Valor_Inicial, Valor_Final, ++'
+              : type === 'while_loop' || type === 'do_while_loop'
+                ? 'Condición'
+                : nextStepLabel(state.document.nodes))
         const node = fitNodeToLabel({
           id,
           order: insertAt,
@@ -277,7 +324,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         ])
         const nextDocument = rebuildDocumentEdges(
           { ...state.document, nodes },
-          { branches: state.branches, extraEdges: state.extraEdges },
+          { branches: state.branches, loops: state.loops, extraEdges: state.extraEdges },
         )
 
         commit(nextDocument, { selectedNodeId: id })
@@ -329,12 +376,20 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           type !== 'decision' && state.branches[nodeId]
             ? withoutKey(state.branches, nodeId)
             : state.branches
+        // Los controles repetitivos solo conservan su conector si siguen siendo
+        // un ciclo; un conector convertido en otra figura libera sus ciclos.
+        let loops = isLoopControlType(type)
+          ? state.loops
+          : withoutLoopKey(state.loops, nodeId)
+        if (type !== 'connector') {
+          loops = withoutConnectorReferences(loops, nodeId)
+        }
         const nextDocument = rebuildDocumentEdges(
           { ...state.document, nodes },
-          { branches, extraEdges: state.extraEdges },
+          { branches, loops, extraEdges: state.extraEdges },
         )
 
-        commit(nextDocument, { branches })
+        commit(nextDocument, { branches, loops })
         scheduleLayout()
       },
 
@@ -366,13 +421,19 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           source.type === 'decision' && sourceBranches
             ? { ...state.branches, [id]: { ...sourceBranches } }
             : state.branches
+        // La copia de un ciclo conserva su conector asociado si existía.
+        const sourceLoop = state.loops[nodeId]
+        const loops =
+          isLoopControlType(source.type) && sourceLoop
+            ? { ...state.loops, [id]: { ...sourceLoop } }
+            : state.loops
 
         const nextDocument = rebuildDocumentEdges(
           { ...state.document, nodes },
-          { branches, extraEdges: state.extraEdges },
+          { branches, loops, extraEdges: state.extraEdges },
         )
 
-        commit(nextDocument, { branches, selectedNodeId: id })
+        commit(nextDocument, { branches, loops, selectedNodeId: id })
         scheduleLayout()
         return id
       },
@@ -402,13 +463,15 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           }
         }
 
+        const nextLoops = withoutLoopNode(state.loops, nodeId)
         const nextDocument = rebuildDocumentEdges(
           { ...state.document, nodes: remaining },
-          { branches: nextBranches, extraEdges: state.extraEdges },
+          { branches: nextBranches, loops: nextLoops, extraEdges: state.extraEdges },
         )
 
         commit(nextDocument, {
           branches: nextBranches,
+          loops: nextLoops,
           selectedNodeId: state.selectedNodeId === nodeId ? null : state.selectedNodeId,
         })
         scheduleLayout()
@@ -437,7 +500,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         }))
         const nextDocument = rebuildDocumentEdges(
           { ...state.document, nodes },
-          { branches: state.branches, extraEdges: state.extraEdges },
+          { branches: state.branches, loops: state.loops, extraEdges: state.extraEdges },
         )
 
         commit(nextDocument)
@@ -497,10 +560,51 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
 
         const nextDocument = rebuildDocumentEdges(state.document, {
           branches: nextBranches,
+          loops: state.loops,
           extraEdges: state.extraEdges,
         })
 
         commit(nextDocument, { branches: nextBranches })
+        scheduleLayout()
+        return true
+      },
+
+      setLoopConnector: (nodeId, connectorNodeId) => {
+        const state = get()
+        const ordered = sortNodesByOrder(state.document.nodes)
+        const node = ordered.find((candidate) => candidate.id === nodeId)
+        if (!node || !isLoopControlType(node.type)) {
+          return false
+        }
+        if (connectorNodeId !== null) {
+          if (connectorNodeId === nodeId) {
+            return false
+          }
+          const connector = ordered.find((candidate) => candidate.id === connectorNodeId)
+          if (!connector || connector.type !== 'connector') {
+            return false
+          }
+        }
+
+        const currentConnector = state.loops[nodeId]?.connector ?? null
+        if (currentConnector === connectorNodeId) {
+          return true
+        }
+
+        const nextLoops: Record<string, LoopConnection> = { ...state.loops }
+        if (connectorNodeId === null) {
+          delete nextLoops[nodeId]
+        } else {
+          nextLoops[nodeId] = { connector: connectorNodeId }
+        }
+
+        const nextDocument = rebuildDocumentEdges(state.document, {
+          branches: state.branches,
+          loops: nextLoops,
+          extraEdges: state.extraEdges,
+        })
+
+        commit(nextDocument, { loops: nextLoops })
         scheduleLayout()
         return true
       },
@@ -515,7 +619,11 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         }
         const nextDocument = rebuildDocumentEdges(
           state.document,
-          { branches: state.branches, extraEdges: state.extraEdges },
+          {
+            branches: state.branches,
+            loops: state.loops,
+            extraEdges: state.extraEdges,
+          },
           direction,
         )
         commit(nextDocument)
@@ -559,6 +667,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         const structure = extractFlowStructure(document)
         commit(document, {
           branches: structure.branches,
+          loops: structure.loops ?? {},
           extraEdges: structure.extraEdges,
           selectedNodeId: null,
         })
@@ -583,6 +692,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         const structure = extractFlowStructure(imported)
         commit(imported, {
           branches: structure.branches,
+          loops: structure.loops ?? {},
           extraEdges: structure.extraEdges,
           selectedNodeId: null,
         })
@@ -608,6 +718,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         set({
           document: previous,
           branches: structure.branches,
+          loops: structure.loops ?? {},
           extraEdges: structure.extraEdges,
           past: state.past.slice(0, -1),
           future: [state.document, ...state.future].slice(0, HISTORY_LIMIT),
@@ -630,6 +741,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         set({
           document: next,
           branches: structure.branches,
+          loops: structure.loops ?? {},
           extraEdges: structure.extraEdges,
           past: [...state.past, state.document].slice(-HISTORY_LIMIT),
           future: state.future.slice(1),
