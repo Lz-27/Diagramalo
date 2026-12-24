@@ -1,8 +1,9 @@
-"""Catálogo maestro de las 31 figuras: 28 estándar (ISO / OOXML / Dia) y las
-3 estructuras repetitivas (PARA, MIENTRAS y HACER MIENTRAS).
+"""Catálogo maestro de las 32 figuras: 28 estándar (ISO / OOXML / Dia), las
+3 estructuras repetitivas (PARA, MIENTRAS y HACER MIENTRAS) y la estructura
+condicional múltiple SEGÚN (SWITCH).
 
 Este registro es el espejo en Python de ``frontend/src/domain/shapeRegistry.ts``.
-Ambos deben mantener exactamente los mismos 31 identificadores (``type``).
+Ambos deben mantener exactamente los mismos 32 identificadores (``type``).
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ class ShapeDefinition:
 
 SHAPE_CATEGORIES: tuple[str, ...] = (
     "Básicas",
+    "Condicionales",
     "Procesos",
     "Datos",
     "Documentos",
@@ -58,8 +60,11 @@ SHAPE_DEFINITIONS: tuple[ShapeDefinition, ...] = (
     ShapeDefinition(
         type="decision",
         name_es="Decisión",
-        category="Básicas",
-        description="Rombo de bifurcación condicional con salidas Sí / No.",
+        category="Condicionales",
+        description=(
+            "Rombo de bifurcación condicional con salidas Sí / No que convergen "
+            "en un conector."
+        ),
         default_width=180,
         default_height=96,
         ooxml_preset="flowChartDecision",
@@ -353,6 +358,20 @@ SHAPE_DEFINITIONS: tuple[ShapeDefinition, ...] = (
         default_height=80,
         ooxml_preset="flowChartDisplay",
         dia_type="Flowchart - Display",
+    ),
+    ShapeDefinition(
+        type="switch",
+        name_es="SEGÚN (SWITCH)",
+        category="Condicionales",
+        description=(
+            "Condicional múltiple: triángulo superior con la expresión selector y "
+            "fila de casillas adyacentes para cada opción; todas las ramas "
+            "convergen en un conector."
+        ),
+        default_width=280,
+        default_height=140,
+        ooxml_preset="flowChartExtract",
+        dia_type="Flowchart - Extract",
     ),
 )
 

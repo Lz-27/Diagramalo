@@ -1,14 +1,16 @@
 /**
- * Catálogo maestro de las 31 figuras: 28 estándar (ISO / OOXML / Dia) y las
- * 3 estructuras repetitivas (PARA, MIENTRAS y HACER MIENTRAS).
+ * Catálogo maestro de las 32 figuras: 28 estándar (ISO / OOXML / Dia), las
+ * 3 estructuras repetitivas (PARA, MIENTRAS y HACER MIENTRAS) y la estructura
+ * condicional múltiple SEGÚN (SWITCH).
  *
  * Este registro es el espejo en TypeScript de
  * `backend/app/domain/shape_registry.py`. Ambos deben mantener exactamente los
- * mismos 31 identificadores (`type`).
+ * mismos 32 identificadores (`type`).
  */
 
 export const SHAPE_CATEGORIES = [
   'Básicas',
+  'Condicionales',
   'Procesos',
   'Datos',
   'Documentos',
@@ -51,6 +53,7 @@ export const SHAPE_TYPES = [
   'for_loop',
   'while_loop',
   'do_while_loop',
+  'switch',
 ] as const
 
 export type ShapeType = (typeof SHAPE_TYPES)[number]
@@ -90,8 +93,8 @@ export const SHAPE_REGISTRY: Readonly<Record<ShapeType, ShapeDefinition>> = {
   decision: {
     type: 'decision',
     nameEs: 'Decisión',
-    category: 'Básicas',
-    description: 'Rombo de bifurcación condicional con salidas Sí / No.',
+    category: 'Condicionales',
+    description: 'Rombo de bifurcación condicional con salidas Sí / No que convergen en un conector.',
     defaultWidth: 180,
     defaultHeight: 96,
     ooxmlPreset: 'flowChartDecision',
@@ -379,6 +382,17 @@ export const SHAPE_REGISTRY: Readonly<Record<ShapeType, ShapeDefinition>> = {
     defaultHeight: 80,
     ooxmlPreset: 'flowChartDisplay',
     diaType: 'Flowchart - Display',
+  },
+  switch: {
+    type: 'switch',
+    nameEs: 'SEGÚN (SWITCH)',
+    category: 'Condicionales',
+    description:
+      'Condicional múltiple: triángulo superior con la expresión selector y fila de casillas adyacentes para cada opción; todas las ramas convergen en un conector.',
+    defaultWidth: 280,
+    defaultHeight: 140,
+    ooxmlPreset: 'flowChartExtract',
+    diaType: 'Flowchart - Extract',
   },
 }
 
