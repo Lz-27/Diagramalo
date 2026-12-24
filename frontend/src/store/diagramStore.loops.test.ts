@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { computeNodeHeight, computeNodeWidth } from '../domain/nodeSizing.ts'
 import type { DiagramDocument, DiagramNode } from '../domain/ir.ts'
 import { safeValidateDiagramDocument } from '../domain/ir.ts'
 import { createDemoTemplate } from '../domain/demoTemplate.ts'
@@ -49,10 +50,14 @@ describe('diagramStore · estructuras repetitivas', () => {
     const doWhileId = store.getState().addStep({ type: 'do_while_loop' })
 
     const nodes = new Map(store.getState().document.nodes.map((entry) => [entry.id, entry]))
+    const forLabel = 'Item = Valor_Inicial, Valor_Final, ++'
+    const forWidth = computeNodeWidth('for_loop', forLabel)
+    expect(forWidth).toBeGreaterThan(200)
     expect(nodes.get(forId)).toMatchObject({
       type: 'for_loop',
-      label: 'Item = Valor_Inicial, Valor_Final, ++',
-      width: 200,
+      label: forLabel,
+      width: forWidth,
+      height: computeNodeHeight('for_loop', forLabel, forWidth),
     })
     expect(nodes.get(whileId)).toMatchObject({
       type: 'while_loop',

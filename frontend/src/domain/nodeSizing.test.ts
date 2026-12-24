@@ -4,6 +4,7 @@ import type { DiagramNode } from './ir.ts'
 import { diagramDocumentSchema } from './ir.ts'
 import {
   computeNodeHeight,
+  computeNodeWidth,
   estimateWrappedLineCount,
   fitDocumentNodesToLabels,
   fitNodeToLabel,
@@ -19,6 +20,44 @@ describe('nodeSizing.ts', () => {
     expect(estimateWrappedLineCount('uno dos tres cuatro', 7)).toBe(3)
     expect(estimateWrappedLineCount('x'.repeat(20), 10)).toBe(2)
     expect(estimateWrappedLineCount('a'.repeat(25), 10)).toBe(3)
+  })
+
+  it('respeta saltos de línea explícitos al estimar y dimensionar la etiqueta', () => {
+    expect(estimateWrappedLineCount('uno\ndos', 12)).toBe(2)
+    expect(estimateWrappedLineCount('uno dos\ntres cuatro', 7)).toBe(3)
+    expect(estimateWrappedLineCount('uno\n\ndos', 12)).toBe(3)
+
+    const base: DiagramNode = {
+      id: 'n1',
+      order: 0,
+      type: 'process',
+      label: 'Primera línea\nSegunda línea\nTercera línea\nCuarta línea',
+      x: 0,
+      y: 0,
+      width: getShapeDefinition('process').defaultWidth,
+      height: getShapeDefinition('process').defaultHeight,
+    }
+    const multiline = fitNodeToLabel(base)
+    expect(multiline.height).toBeGreaterThan(base.height)
+    expect(multiline.height).toBe(
+      computeNodeHeight('process', base.label, multiline.width),
+    )
+  })
+
+  it('amplía el ancho hasta un máximo razonable según la línea más larga', () => {
+    const shape = getShapeDefinition('process')
+    const longLabel =
+      'Revisar la solicitud completa y validar todos los documentos adjuntos antes de continuar'
+
+    expect(computeNodeWidth('process', 'Inicio')).toBe(shape.defaultWidth)
+    expect(computeNodeWidth('process', 'x'.repeat(500))).toBe(
+      shape.defaultWidth * 1.8,
+    )
+    expect(computeNodeWidth('process', longLabel)).toBeGreaterThan(shape.defaultWidth)
+    expect(computeNodeWidth('process', longLabel)).toBeLessThanOrEqual(
+      shape.defaultWidth * 1.8,
+    )
+    expect(computeNodeWidth('process', longLabel) % 4).toBe(0)
   })
 
   it('mantiene el alto por defecto cuando la etiqueta cabe en la figura', () => {
@@ -70,7 +109,7 @@ describe('nodeSizing.ts', () => {
     )
   })
 
-  it('ajusta el alto del nodo conservando el ancho y lo reduce al acortar la etiqueta', () => {
+  it('ajusta ancho y alto del nodo y reduce ambos al acortar la etiqueta', () => {
     const base: DiagramNode = {
       id: 'n1',
       order: 0,
@@ -85,12 +124,14 @@ describe('nodeSizing.ts', () => {
 
     const fitted = fitNodeToLabel(base)
     expect(fitted.height).toBeGreaterThan(base.height)
-    expect(fitted.width).toBe(base.width)
+    expect(fitted.width).toBeGreaterThan(base.width)
     expect(fitted.x).toBe(base.x)
+    expect(fitted.y).toBe(base.y)
     expect(fitted.label).toBe(base.label)
 
     const shortened = fitNodeToLabel({ ...fitted, label: 'Fin' })
     expect(shortened.height).toBe(getShapeDefinition('process').defaultHeight)
+    expect(shortened.width).toBe(getShapeDefinition('process').defaultWidth)
   })
 
   it('normaliza documentos importados sin encoger nodos holgados ni tocar otras propiedades', () => {

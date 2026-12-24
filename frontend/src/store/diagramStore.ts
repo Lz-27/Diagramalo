@@ -502,7 +502,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           ),
         }
         commit(nextDocument)
-        if (resized.height !== node.height) {
+        if (resized.height !== node.height || resized.width !== node.width) {
           scheduleLayout()
         }
       },
