@@ -20,6 +20,7 @@ import { ShapeSvg } from '../Shapes/ShapeSvg.tsx'
 import { DecisionBranches } from './DecisionBranches.tsx'
 import { LoopBranches } from './LoopBranches.tsx'
 import { ShapePicker } from './ShapePicker.tsx'
+import { SwitchBranches } from './SwitchBranches.tsx'
 import '../../styles/sidebar.css'
 
 type MoveDirection = -1 | 1
@@ -29,6 +30,7 @@ export function Sidebar() {
   const nodes = useDiagramStore((state) => state.document.nodes)
   const branches = useDiagramStore((state) => state.branches)
   const loops = useDiagramStore((state) => state.loops)
+  const switches = useDiagramStore((state) => state.switches)
   const themeId = useDiagramStore((state) => state.document.meta.theme)
   const selectedNodeId = useDiagramStore((state) => state.selectedNodeId)
   const addStep = useDiagramStore((state) => state.addStep)
@@ -38,7 +40,12 @@ export function Sidebar() {
   const deleteStep = useDiagramStore((state) => state.deleteStep)
   const reorderSteps = useDiagramStore((state) => state.reorderSteps)
   const setDecisionBranch = useDiagramStore((state) => state.setDecisionBranch)
+  const setDecisionConnector = useDiagramStore((state) => state.setDecisionConnector)
   const setLoopConnector = useDiagramStore((state) => state.setLoopConnector)
+  const setSwitchConnector = useDiagramStore((state) => state.setSwitchConnector)
+  const setSwitchOption = useDiagramStore((state) => state.setSwitchOption)
+  const addSwitchOption = useDiagramStore((state) => state.addSwitchOption)
+  const removeSwitchOption = useDiagramStore((state) => state.removeSwitchOption)
   const selectNode = useDiagramStore((state) => state.selectNode)
 
   const [pickerNodeId, setPickerNodeId] = useState<string | null>(null)
@@ -261,6 +268,7 @@ export function Sidebar() {
                       'step-card',
                       isSelected ? 'is-selected' : '',
                       node.type === 'decision' ? 'is-decision' : '',
+                      node.type === 'switch' ? 'is-switch' : '',
                       isLoopControlType(node.type) ? 'is-loop' : '',
                     ]
                       .filter(Boolean)
@@ -324,6 +332,10 @@ export function Sidebar() {
                             type={node.type}
                             fill={nodeStyle.fill}
                             stroke={nodeStyle.stroke}
+                            optionCount={
+                              switches[node.id]?.options.length ??
+                              (node.type === 'switch' ? 3 : undefined)
+                            }
                           />
                         </span>
                         <i
@@ -417,6 +429,28 @@ export function Sidebar() {
                         branch={branches[node.id]}
                         onSelectBranch={(branch, targetNodeId) => {
                           setDecisionBranch(node.id, branch, targetNodeId)
+                        }}
+                        onSelectConnector={(connectorNodeId) => {
+                          setDecisionConnector(node.id, connectorNodeId)
+                        }}
+                      />
+                    ) : node.type === 'switch' ? (
+                      <SwitchBranches
+                        nodeId={node.id}
+                        stepNumber={stepNumber}
+                        steps={steps}
+                        connection={switches[node.id]}
+                        onSelectConnector={(connectorNodeId) => {
+                          setSwitchConnector(node.id, connectorNodeId)
+                        }}
+                        onChangeOption={(optionIndex, patch) => {
+                          setSwitchOption(node.id, optionIndex, patch)
+                        }}
+                        onAddOption={() => {
+                          addSwitchOption(node.id)
+                        }}
+                        onRemoveOption={(optionIndex) => {
+                          removeSwitchOption(node.id, optionIndex)
                         }}
                       />
                     ) : isLoopControlType(node.type) ? (
