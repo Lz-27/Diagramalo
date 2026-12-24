@@ -88,13 +88,27 @@ describe('FlowchartNodeView', () => {
     expect(html).not.toContain('&quot;1&quot;')
   })
 
-  it('marca el estado vacío del selector con el texto alternativo', () => {
+  it('deja en blanco las figuras sin etiqueta, sin texto alternativo visible', () => {
     const html = renderToStaticMarkup(
-      <FlowchartNodeView data={makeData({ label: '   ' })} />,
+      <FlowchartNodeView
+        data={makeData({ label: '   ', shapeType: 'process' })}
+      />,
     )
 
     expect(html).toContain('is-empty')
-    expect(html).toContain('Sin etiqueta')
-    expect(html).toContain('color:var(--muted)')
+    expect(html).not.toContain('Sin etiqueta')
+    expect(html).not.toContain('flow-node__label')
+    expect(html).not.toContain('title=')
+  })
+
+  it('conserva saltos de línea y centra la etiqueta en figuras con texto', () => {
+    const html = renderToStaticMarkup(
+      <FlowchartNodeView
+        data={makeData({ label: 'Primera línea\nSegunda línea' })}
+      />,
+    )
+
+    expect(html).toContain('Primera línea\nSegunda línea')
+    expect(html).toContain(`color:${STYLE.textColor}`)
   })
 })

@@ -28,7 +28,6 @@ export interface FlowchartNodeViewProps {
  */
 export function FlowchartNodeView({ data }: FlowchartNodeViewProps) {
   const isEmpty = data.label.trim().length === 0
-  const displayLabel = isEmpty ? 'Sin etiqueta' : data.label
   const isSwitch = data.shapeType === 'switch'
   const switchOptions = isSwitch ? resolveSwitchOptionLabels(data.switchOptions) : []
 
@@ -42,7 +41,7 @@ export function FlowchartNodeView({ data }: FlowchartNodeViewProps) {
       ]
         .filter(Boolean)
         .join(' ')}
-      title={isEmpty ? 'Sin etiqueta' : data.label}
+      title={isEmpty ? undefined : data.label}
     >
       <div className="flow-node__shape" aria-hidden="true">
         <ShapeSvg
@@ -52,18 +51,18 @@ export function FlowchartNodeView({ data }: FlowchartNodeViewProps) {
           optionCount={isSwitch ? switchOptions.length : undefined}
         />
       </div>
-      <div
-        className={[
-          'flow-node__label',
-          isSwitch ? 'flow-node__label--switch' : '',
-        ]
-          .filter(Boolean)
-          .join(' ')}
-      >
-        <span style={{ color: isEmpty ? 'var(--muted)' : data.style.textColor }}>
-          {displayLabel}
-        </span>
-      </div>
+      {!isEmpty ? (
+        <div
+          className={[
+            'flow-node__label',
+            isSwitch ? 'flow-node__label--switch' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
+          <span style={{ color: data.style.textColor }}>{data.label}</span>
+        </div>
+      ) : null}
       {isSwitch ? (
         <div
           className="flow-node__switch-options"
