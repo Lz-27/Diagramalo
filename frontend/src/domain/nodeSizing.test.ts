@@ -53,6 +53,23 @@ describe('nodeSizing.ts', () => {
     )
   })
 
+  it('reserva el espacio lateral de las etiquetas en las figuras de ciclo', () => {
+    expect(computeNodeHeight('for_loop', 'Item = 1, 5, ++', 200)).toBe(
+      getShapeDefinition('for_loop').defaultHeight,
+    )
+    expect(computeNodeHeight('while_loop', 'Condición', 180)).toBe(
+      getShapeDefinition('while_loop').defaultHeight,
+    )
+    const longLabel =
+      'Mas_Dato == 1 y el registro pendiente cumple todas las condiciones configuradas'
+    expect(computeNodeHeight('for_loop', longLabel, 200)).toBeGreaterThan(
+      getShapeDefinition('for_loop').defaultHeight,
+    )
+    expect(computeNodeHeight('do_while_loop', longLabel, 180)).toBeGreaterThan(
+      getShapeDefinition('do_while_loop').defaultHeight,
+    )
+  })
+
   it('ajusta el alto del nodo conservando el ancho y lo reduce al acortar la etiqueta', () => {
     const base: DiagramNode = {
       id: 'n1',

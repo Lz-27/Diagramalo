@@ -44,6 +44,9 @@ const SHAPE_METRICS: Partial<Record<ShapeType, Partial<LabelMetrics>>> = {
   internal_storage: { paddingY: 30 },
   direct_access: { paddingX: 38 },
   magnetic_disk: { paddingX: 28, paddingY: 30 },
+  for_loop: { paddingX: 52 },
+  while_loop: { paddingX: 52 },
+  do_while_loop: { paddingX: 52 },
 }
 
 function metricsFor(type: ShapeType): LabelMetrics {
