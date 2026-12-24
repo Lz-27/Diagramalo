@@ -30,6 +30,13 @@ describe('shapeRegistry.ts', () => {
     })
   })
 
+  it('usa un conector circular compacto y minimalista', () => {
+    expect(getShapeDefinition('connector')).toMatchObject({
+      defaultWidth: 52,
+      defaultHeight: 52,
+    })
+  })
+
   it('incluye las 3 estructuras repetitivas en la categoría Ciclos', () => {
     const loops = getShapesByCategory('Ciclos')
     expect(loops.map((shape) => shape.type)).toEqual([
