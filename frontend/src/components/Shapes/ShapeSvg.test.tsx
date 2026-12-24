@@ -4,7 +4,7 @@ import { SHAPE_LIST } from '../../domain/shapeRegistry.ts'
 import { ShapeSvg } from './ShapeSvg.tsx'
 
 describe('ShapeSvg.tsx', () => {
-  it('renderiza trazados SVG para las 31 figuras del catálogo', () => {
+  it('renderiza trazados SVG para las 32 figuras del catálogo', () => {
     for (const shape of SHAPE_LIST) {
       const markup = renderToStaticMarkup(
         <ShapeSvg type={shape.type} title={shape.nameEs} fill="#ffffff" stroke="#000000" />,
@@ -51,5 +51,18 @@ describe('ShapeSvg.tsx', () => {
         'points="3,50 26,3 97,3 97,97 26,97"',
       )
     }
+  })
+
+  it('dibuja SEGÚN como triángulo superior con casillas de opciones ajustables', () => {
+    const defaultShape = renderToStaticMarkup(<ShapeSvg type="switch" />)
+    expect(defaultShape).toContain('<polygon points="50,2 98,62 2,62"')
+    expect(defaultShape.match(/<rect/g)).toHaveLength(3)
+
+    const fourOptions = renderToStaticMarkup(<ShapeSvg type="switch" optionCount={4} />)
+    expect(fourOptions.match(/<rect/g)).toHaveLength(4)
+    expect(fourOptions).toContain('width="24"')
+
+    // Nunca genera una fila vacía de casillas.
+    expect(renderToStaticMarkup(<ShapeSvg type="switch" optionCount={0} />).match(/<rect/g)).toHaveLength(1)
   })
 })
