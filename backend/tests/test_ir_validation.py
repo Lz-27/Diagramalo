@@ -94,7 +94,7 @@ def test_edge_optional_fields_have_defaults() -> None:
 
 
 @pytest.mark.parametrize("shape_type", SHAPE_KEYS)
-def test_all_28_shape_types_are_accepted(shape_type: str) -> None:
+def test_all_31_shape_types_are_accepted(shape_type: str) -> None:
     payload = valid_payload()
     payload["nodes"][1]["type"] = shape_type
 

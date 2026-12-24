@@ -227,7 +227,7 @@ def test_docx_uses_a4_portrait_with_1_5_cm_margins_for_tall_tb_diagram() -> None
     assert int(extent.get("cx")) <= Cm(21.0) - 2 * Cm(1.5)
 
 
-def test_docx_catalog_of_28_shapes_uses_landscape_and_all_presets() -> None:
+def test_docx_catalog_of_31_shapes_uses_landscape_and_all_presets() -> None:
     nodes = [
         {
             "id": f"s_{i}",
@@ -243,7 +243,7 @@ def test_docx_catalog_of_28_shapes_uses_landscape_and_all_presets() -> None:
     ]
     raw, xml_root = _export_xml(
         {
-            "meta": {"title": "Catálogo 28", "direction": "LR"},
+            "meta": {"title": "Catálogo 31", "direction": "LR"},
             "nodes": nodes,
             "edges": [],
         }
@@ -314,7 +314,7 @@ def test_docx_applies_custom_node_colors_and_handles_empty_diagram() -> None:
     assert empty_root.find(f".//{{{NS_W}}}drawing") is None
 
 
-def test_docx_stress_exports_28_shapes_with_edges_and_connectors() -> None:
+def test_docx_stress_exports_31_shapes_with_edges_and_connectors() -> None:
     nodes = [
         {
             "id": f"s_{i}",
@@ -352,7 +352,7 @@ def test_docx_stress_exports_28_shapes_with_edges_and_connectors() -> None:
         }
     )
     payload = {
-        "meta": {"title": "Estrés 28 DOCX", "direction": "TB"},
+        "meta": {"title": "Estrés 31 DOCX", "direction": "TB"},
         "nodes": nodes,
         "edges": edges,
     }
@@ -360,19 +360,19 @@ def test_docx_stress_exports_28_shapes_with_edges_and_connectors() -> None:
     raw, xml_root = _export_xml(payload)
 
     presets_by_name = _wsp_presets_by_name(xml_root)
-    assert [presets_by_name[f"s_{i}"] for i in range(28)] == [
+    assert [presets_by_name[f"s_{i}"] for i in range(len(nodes))] == [
         shape.ooxml_preset for shape in SHAPE_DEFINITIONS
     ]
     connector_presets = [presets_by_name[edge["id"]] for edge in edges]
-    assert len(connector_presets) == 28
+    assert len(connector_presets) == len(edges)
     assert set(connector_presets) <= {"straightConnector1", "bentConnector3"}
     assert "bentConnector3" in connector_presets
 
     st_cxns = xml_root.findall(f".//{{{NS_A}}}stCxn")
     end_cxns = xml_root.findall(f".//{{{NS_A}}}endCxn")
-    assert len(st_cxns) == 28
-    assert len(end_cxns) == 28
-    node_ooxml_ids = {str(10 + index) for index in range(28)}
+    assert len(st_cxns) == len(edges)
+    assert len(end_cxns) == len(edges)
+    node_ooxml_ids = {str(10 + index) for index in range(len(nodes))}
     assert {el.get("id") for el in st_cxns} <= node_ooxml_ids
     assert {el.get("id") for el in end_cxns} <= node_ooxml_ids
     assert {el.get("idx") for el in st_cxns} <= {"0", "1", "2", "3"}
@@ -384,4 +384,4 @@ def test_docx_stress_exports_28_shapes_with_edges_and_connectors() -> None:
     assert "No" in text_runs
 
     word_doc = WordDocument(BytesIO(raw))
-    assert any("Estrés 28 DOCX" in p.text for p in word_doc.paragraphs)
+    assert any("Estrés 31 DOCX" in p.text for p in word_doc.paragraphs)

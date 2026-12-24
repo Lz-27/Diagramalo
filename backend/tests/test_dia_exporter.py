@@ -426,7 +426,7 @@ def test_dia_edge_and_label_metadata_are_complete() -> None:
     assert edge.find("dia:attribute[@name='line_width']/dia:real", NS) is not None
 
 
-def test_dia_supports_all_28_shapes_with_expected_types_and_styles() -> None:
+def test_dia_supports_all_31_shapes_with_expected_types_and_styles() -> None:
     nodes = [
         {
             "id": f"s_{i}",
@@ -446,13 +446,13 @@ def test_dia_supports_all_28_shapes_with_expected_types_and_styles() -> None:
         for i, shape in enumerate(SHAPE_DEFINITIONS)
     ]
     payload = {
-        "meta": {"title": "Catálogo 28 Dia", "direction": "TB"},
+        "meta": {"title": "Catálogo 31 Dia", "direction": "TB"},
         "nodes": nodes,
         "edges": [],
     }
     root = _export_root(payload)
     objects = root.findall(".//dia:object", NS)
-    assert len(objects) == 28
+    assert len(objects) == len(SHAPE_DEFINITIONS)
     assert [obj.get("type") for obj in objects] == [
         shape.dia_type for shape in SHAPE_DEFINITIONS
     ]
@@ -472,7 +472,7 @@ def test_dia_supports_all_28_shapes_with_expected_types_and_styles() -> None:
     assert second.find("dia:attribute[@name='text']/dia:composite/dia:attribute[@name='color']/dia:color", NS).get("val") == "#ffffff"
 
 
-def test_dia_stress_exports_28_shapes_with_edges_and_connections() -> None:
+def test_dia_stress_exports_31_shapes_with_edges_and_connections() -> None:
     nodes = [
         {
             "id": f"s_{i}",
@@ -510,7 +510,7 @@ def test_dia_stress_exports_28_shapes_with_edges_and_connections() -> None:
         }
     )
     payload = {
-        "meta": {"title": "Estrés 28 Dia", "direction": "TB"},
+        "meta": {"title": "Estrés 31 Dia", "direction": "TB"},
         "nodes": nodes,
         "edges": edges,
     }
@@ -534,10 +534,10 @@ def test_dia_stress_exports_28_shapes_with_edges_and_connections() -> None:
     assert [obj.get("type") for obj in shape_objects] == [
         shape.dia_type for shape in SHAPE_DEFINITIONS
     ]
-    assert len(edge_objects) == 28
+    assert len(edge_objects) == len(edges)
     assert len(label_objects) == 1
     assert label_objects[0].find(".//dia:string", NS).text == "#No#"
-    assert len(objects) == 28 + 28 + 1
+    assert len(objects) == len(nodes) + len(edges) + 1
 
     shape_ids = {obj.get("id") for obj in shape_objects}
     for edge_obj in edge_objects:
@@ -548,7 +548,7 @@ def test_dia_stress_exports_28_shapes_with_edges_and_connections() -> None:
         assert all(int(conn.get("connection")) >= 0 for conn in connections)
         _assert_orthogonal_route(edge_obj)
 
-    assert len(root.findall(".//dia:connections/dia:connection", NS)) == 28 * 2
-    loop_edge = _objects_by_id(root)["E27"]
+    assert len(root.findall(".//dia:connections/dia:connection", NS)) == len(edges) * 2
+    loop_edge = _objects_by_id(root)[f"E{len(nodes) - 1}"]
     # Decisión (O2) sale por right=4 hacia el proceso (O1), que recibe por right=8.
     assert _connection_pairs(loop_edge) == [("O2", "4"), ("O1", "8")]
