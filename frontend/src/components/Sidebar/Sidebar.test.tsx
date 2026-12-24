@@ -1,19 +1,38 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Sidebar } from './Sidebar.tsx'
+import { resolveStepLabelKeyAction } from './labelEditing.ts'
 
 const HTML = renderToStaticMarkup(<Sidebar />)
 
+describe('resolveStepLabelKeyAction', () => {
+  it('inserta un salto de línea con Enter y crea un paso debajo con Ctrl/Meta+Enter', () => {
+    expect(resolveStepLabelKeyAction({ key: 'Enter' })).toBe('newline')
+    expect(resolveStepLabelKeyAction({ key: 'Enter', ctrlKey: true })).toBe('insert-after')
+    expect(resolveStepLabelKeyAction({ key: 'Enter', metaKey: true })).toBe('insert-after')
+    expect(resolveStepLabelKeyAction({ key: 'Enter', isComposing: true })).toBe('none')
+  })
+
+  it('reordena con Alt+↑/↓ e ignora otras teclas', () => {
+    expect(resolveStepLabelKeyAction({ key: 'ArrowUp', altKey: true })).toBe('move-up')
+    expect(resolveStepLabelKeyAction({ key: 'ArrowDown', altKey: true })).toBe('move-down')
+    expect(resolveStepLabelKeyAction({ key: 'ArrowUp' })).toBe('none')
+    expect(resolveStepLabelKeyAction({ key: 'a' })).toBe('none')
+  })
+})
+
 describe('Sidebar', () => {
-  it('lista los pasos de la plantilla demo en orden con su etiqueta editable', () => {
+  it('lista los pasos de la plantilla demo en orden con su etiqueta editable multilínea', () => {
     expect(HTML).toContain('class="sidebar"')
     expect(HTML.match(/class="step-item"/g)).toHaveLength(5)
-    expect(HTML).toContain('value="Inicio"')
-    expect(HTML).toContain('value="Ingresar datos / Ejecutar proceso"')
-    expect(HTML).toContain('value="¿Condición cumplida?"')
-    expect(HTML).toContain('value="Mostrar resultado"')
-    expect(HTML).toContain('value="Fin"')
+    expect(HTML.match(/<textarea/g)).toHaveLength(5)
+    expect(HTML).toContain('>Inicio</textarea>')
+    expect(HTML).toContain('>Ingresar datos / Ejecutar proceso</textarea>')
+    expect(HTML).toContain('>¿Condición cumplida?</textarea>')
+    expect(HTML).toContain('>Mostrar resultado</textarea>')
+    expect(HTML).toContain('>Fin</textarea>')
     expect(HTML).toContain('Etiqueta del paso 1')
+    expect(HTML).toContain('Ctrl+Enter crea el siguiente paso')
     expect(HTML).toContain('<strong>5</strong> pasos')
   })
 
@@ -44,6 +63,7 @@ describe('Sidebar', () => {
     expect(HTML).toContain('<option value="while_loop">MIENTRAS (WHILE)</option>')
     expect(HTML).toContain('<option value="do_while_loop">HACER MIENTRAS (DO WHILE)</option>')
     expect(HTML).toContain('Enter o Tab agregan el paso')
+    expect(HTML).toContain('Ctrl+Enter crea el siguiente')
   })
 
   it('mantiene cerrado el selector de figuras hasta abrir uno', () => {
