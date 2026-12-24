@@ -1,10 +1,12 @@
-import type { DiagramDocument, DiagramEdge, DiagramNode, Direction } from './ir.ts'
+import type { DiagramDocument, DiagramEdge, DiagramNode, Direction, Handle } from './ir.ts'
 import { diagramDocumentSchema } from './ir.ts'
-import { FORWARD_HANDLES, LOOP_HANDLES } from '../layout/layoutEngine.ts'
+import { FORWARD_HANDLES, LOOP_HANDLES, REPETITIVE_LOOP_HANDLES } from '../layout/layoutEngine.ts'
+import type { ShapeType } from './shapeRegistry.ts'
 
 /**
- * Modelo estructural del flujo: una secuencia ordenada de pasos más ramas
- * explícitas para los nodos de decisión (`Sí` / `No`).
+ * Modelo estructural del flujo: una secuencia ordenada de pasos, ramas
+ * explícitas para los nodos de decisión (`Sí` / `No`) y el conector asociado a
+ * cada estructura repetitiva (FOR / WHILE / DO WHILE).
  *
  * Las aristas del documento se derivan de esta estructura para que agregar,
  * eliminar o reordenar pasos mantenga el flujo coherente sin crear aristas
@@ -22,9 +24,34 @@ export interface DecisionBranches {
 
 export type DecisionBranchMap = Readonly<Record<string, DecisionBranches>>
 
+export const LOOP_CONTROL_TYPES = ['for_loop', 'while_loop', 'do_while_loop'] as const
+export type LoopControlType = (typeof LOOP_CONTROL_TYPES)[number]
+
+export function isLoopControlType(type: ShapeType): type is LoopControlType {
+  return (LOOP_CONTROL_TYPES as readonly string[]).includes(type)
+}
+
+/** Conector (círculo) que cierra o inicia el cuerpo de una estructura repetitiva. */
+export interface LoopConnection {
+  readonly connector?: string
+}
+
+export type LoopConnectionMap = Readonly<Record<string, LoopConnection>>
+
 export interface FlowStructure {
   readonly branches: DecisionBranchMap
+  readonly loops?: LoopConnectionMap
   readonly extraEdges: readonly DiagramEdge[]
+}
+
+interface HandlePair {
+  readonly sourceHandle: Handle
+  readonly targetHandle: Handle
+}
+
+function repetitiveLoopHandles(direction: Direction): HandlePair {
+  const handles = REPETITIVE_LOOP_HANDLES[direction]
+  return { sourceHandle: handles.source, targetHandle: handles.target }
 }
 
 /** Ordena copias de los nodos por `order` (y por id como desempate estable). */
@@ -62,24 +89,65 @@ function edgeSignature(edge: Pick<DiagramEdge, 'source' | 'target' | 'label'>): 
   return `${edge.source}→${edge.target}:${edge.label}`
 }
 
+interface ResolvedLoopLinks {
+  /** Control repetitivo → nodo conector válido que cierra (FOR/WHILE) o inicia (DO WHILE). */
+  readonly connectorByLoop: ReadonlyMap<string, string>
+  /** Conectores que cierran un WHILE y cuya salida inferior lleva la etiqueta `No`. */
+  readonly whileExitConnectors: ReadonlySet<string>
+}
+
+function resolveLoopLinks(
+  ordered: readonly DiagramNode[],
+  nodeById: ReadonlyMap<string, DiagramNode>,
+  loops: LoopConnectionMap,
+): ResolvedLoopLinks {
+  const connectorByLoop = new Map<string, string>()
+  const whileExitConnectors = new Set<string>()
+
+  for (const node of ordered) {
+    if (!isLoopControlType(node.type)) {
+      continue
+    }
+    const candidate = loops[node.id]?.connector
+    if (!candidate || candidate === node.id) {
+      continue
+    }
+    const connector = nodeById.get(candidate)
+    if (!connector || connector.type !== 'connector') {
+      continue
+    }
+    connectorByLoop.set(node.id, candidate)
+    if (node.type === 'while_loop') {
+      whileExitConnectors.add(candidate)
+    }
+  }
+
+  return { connectorByLoop, whileExitConnectors }
+}
+
 /**
  * Genera las aristas del documento a partir de la secuencia de pasos, las
- * ramas de decisión y las aristas extra. Los identificadores son deterministas:
- * `edge_<origen>_<destino>` para el avance secuencial,
- * `edge_<origen>_<destino>_no` para la rama `No` y
- * `edge_<origen>_<destino>_si` para una rama `Sí` que no apunta al siguiente paso.
+ * ramas de decisión, los conectores de ciclo y las aristas extra. Los
+ * identificadores son deterministas:
+ * - `edge_<origen>_<destino>` para el avance secuencial,
+ * - `edge_<origen>_<destino>_no` para la rama `No` y las salidas `No` de ciclos,
+ * - `edge_<origen>_<destino>_si` para una rama `Sí` que no apunta al siguiente paso,
+ * - `edge_<origen>_<destino>_retorno` para la línea de retorno con el conector.
  */
 export function regenerateEdges(
   nodes: readonly DiagramNode[],
   branches: DecisionBranchMap,
   extraEdges: readonly DiagramEdge[],
   direction: Direction,
+  loops: LoopConnectionMap = {},
 ): DiagramEdge[] {
   const ordered = sortNodesByOrder(nodes)
   const nodeIds = new Set(ordered.map((node) => node.id))
+  const nodeById = new Map(ordered.map((node) => [node.id, node]))
   const orderById = new Map(ordered.map((node, index) => [node.id, index]))
   const usedIds = new Set<string>()
   const derivedSignatures = new Set<string>()
+  const { connectorByLoop, whileExitConnectors } = resolveLoopLinks(ordered, nodeById, loops)
 
   const uniqueId = (base: string): string => {
     if (!usedIds.has(base)) {
@@ -101,24 +169,39 @@ export function regenerateEdges(
     label: string,
     baseId: string,
     type: DiagramEdge['type'] = 'orthogonal',
+    handles?: HandlePair,
   ): DiagramEdge => {
     const sourceOrder = orderById.get(source.id) ?? 0
     const targetOrder = orderById.get(targetId) ?? sourceOrder + 1
+    const edgeHandles = handles ?? handlePairFor(direction, sourceOrder, targetOrder)
     return {
       id: uniqueId(baseId),
       source: source.id,
       target: targetId,
-      ...handlePairFor(direction, sourceOrder, targetOrder),
+      sourceHandle: edgeHandles.sourceHandle,
+      targetHandle: edgeHandles.targetHandle,
       label,
       type,
     }
   }
 
   const edges: DiagramEdge[] = []
+  const pushDerivedEdge = (
+    source: DiagramNode,
+    targetId: string,
+    label: string,
+    baseId: string,
+    handles?: HandlePair,
+  ): void => {
+    const edge = makeEdge(source, targetId, label, baseId, 'orthogonal', handles)
+    derivedSignatures.add(edgeSignature(edge))
+    edges.push(edge)
+  }
 
   ordered.forEach((node, index) => {
     const nextNode = ordered[index + 1]
     const nodeBranches = branches[node.id] ?? {}
+    const loopConnectorId = connectorByLoop.get(node.id)
 
     if (node.type === 'decision') {
       const yesOverride =
@@ -131,9 +214,7 @@ export function regenerateEdges(
         const baseId = isDefault
           ? `edge_${nodeSuffix(node.id)}_${nodeSuffix(yesTarget)}`
           : `edge_${nodeSuffix(node.id)}_${nodeSuffix(yesTarget)}_si`
-        const edge = makeEdge(node, yesTarget, 'Sí', baseId)
-        derivedSignatures.add(edgeSignature(edge))
-        edges.push(edge)
+        pushDerivedEdge(node, yesTarget, 'Sí', baseId)
       }
 
       const noTarget =
@@ -141,27 +222,73 @@ export function regenerateEdges(
           ? nodeBranches.no
           : undefined
       if (noTarget) {
-        const edge = makeEdge(
+        pushDerivedEdge(
           node,
           noTarget,
           'No',
           `edge_${nodeSuffix(node.id)}_${nodeSuffix(noTarget)}_no`,
         )
-        derivedSignatures.add(edgeSignature(edge))
-        edges.push(edge)
+      }
+      return
+    }
+
+    if (node.type === 'for_loop' || node.type === 'while_loop') {
+      // El control está al inicio: sale por la parte inferior hacia el cuerpo.
+      if (nextNode) {
+        pushDerivedEdge(
+          node,
+          nextNode.id,
+          node.type === 'while_loop' ? 'Sí' : '',
+          `edge_${nodeSuffix(node.id)}_${nodeSuffix(nextNode.id)}`,
+        )
+      }
+      // El conector del cuerpo retorna por su lado izquierdo al control.
+      if (loopConnectorId) {
+        const connector = nodeById.get(loopConnectorId)
+        if (connector) {
+          pushDerivedEdge(
+            connector,
+            node.id,
+            '',
+            `edge_${nodeSuffix(connector.id)}_${nodeSuffix(node.id)}_retorno`,
+            repetitiveLoopHandles(direction),
+          )
+        }
+      }
+      return
+    }
+
+    if (node.type === 'do_while_loop') {
+      // El control está al final: `No` sale por la parte inferior y `Sí`
+      // retorna desde la punta izquierda al conector inicial del cuerpo.
+      if (nextNode) {
+        pushDerivedEdge(
+          node,
+          nextNode.id,
+          'No',
+          `edge_${nodeSuffix(node.id)}_${nodeSuffix(nextNode.id)}_no`,
+        )
+      }
+      if (loopConnectorId) {
+        pushDerivedEdge(
+          node,
+          loopConnectorId,
+          'Sí',
+          `edge_${nodeSuffix(node.id)}_${nodeSuffix(loopConnectorId)}_retorno`,
+          repetitiveLoopHandles(direction),
+        )
       }
       return
     }
 
     if (nextNode) {
-      const edge = makeEdge(
+      const isWhileExit = node.type === 'connector' && whileExitConnectors.has(node.id)
+      pushDerivedEdge(
         node,
         nextNode.id,
-        '',
-        `edge_${nodeSuffix(node.id)}_${nodeSuffix(nextNode.id)}`,
+        isWhileExit ? 'No' : '',
+        `edge_${nodeSuffix(node.id)}_${nodeSuffix(nextNode.id)}${isWhileExit ? '_no' : ''}`,
       )
-      derivedSignatures.add(edgeSignature(edge))
-      edges.push(edge)
     }
   })
 
@@ -190,15 +317,18 @@ export function regenerateEdges(
 }
 
 /**
- * Extrae la estructura (ramas explícitas y aristas extra) de un documento.
- * Las aristas que forman la espina secuencial o las ramas estándar no se
- * duplican en `extraEdges`.
+ * Extrae la estructura (ramas explícitas, conectores de ciclo y aristas extra)
+ * de un documento. Las aristas que forman la espina secuencial, las ramas
+ * estándar o los retornos de estructuras repetitivas no se duplican en
+ * `extraEdges`.
  */
 export function extractFlowStructure(document: DiagramDocument): FlowStructure {
   const ordered = sortNodesByOrder(document.nodes)
   const nodeIds = new Set(ordered.map((node) => node.id))
+  const nodeById = new Map(ordered.map((node) => [node.id, node]))
   const consumedEdgeIds = new Set<string>()
   const branches: Record<string, DecisionBranches> = {}
+  const loops: Record<string, LoopConnection> = {}
 
   const takeEdge = (predicate: (edge: DiagramEdge) => boolean): DiagramEdge | undefined => {
     const edge = document.edges.find(
@@ -208,6 +338,38 @@ export function extractFlowStructure(document: DiagramDocument): FlowStructure {
       consumedEdgeIds.add(edge.id)
     }
     return edge
+  }
+
+  // Primero se reconocen los conectores de retorno de cada estructura repetitiva.
+  for (const node of ordered) {
+    if (node.type === 'for_loop' || node.type === 'while_loop') {
+      const returnEdge = takeEdge(
+        (edge) =>
+          edge.target === node.id &&
+          edge.label === '' &&
+          nodeById.get(edge.source)?.type === 'connector',
+      )
+      if (returnEdge) {
+        loops[node.id] = { connector: returnEdge.source }
+      }
+    } else if (node.type === 'do_while_loop') {
+      const returnEdge = takeEdge(
+        (edge) =>
+          edge.source === node.id &&
+          edge.label === 'Sí' &&
+          nodeById.get(edge.target)?.type === 'connector',
+      )
+      if (returnEdge) {
+        loops[node.id] = { connector: returnEdge.target }
+      }
+    }
+  }
+
+  const whileExitConnectors = new Set<string>()
+  for (const [loopId, connection] of Object.entries(loops)) {
+    if (nodeById.get(loopId)?.type === 'while_loop' && connection.connector) {
+      whileExitConnectors.add(connection.connector)
+    }
   }
 
   ordered.forEach((node, index) => {
@@ -234,9 +396,29 @@ export function extractFlowStructure(document: DiagramDocument): FlowStructure {
       return
     }
 
-    if (nextNode) {
+    if (node.type === 'for_loop' || node.type === 'while_loop' || node.type === 'do_while_loop') {
+      if (!nextNode) {
+        return
+      }
+      const expectedLabel =
+        node.type === 'while_loop' ? 'Sí' : node.type === 'do_while_loop' ? 'No' : ''
       takeEdge(
-        (edge) => edge.source === node.id && edge.target === nextNode.id && edge.label === '',
+        (edge) =>
+          edge.source === node.id &&
+          edge.target === nextNode.id &&
+          edge.label === expectedLabel,
+      )
+      return
+    }
+
+    if (nextNode) {
+      const expectedLabel =
+        node.type === 'connector' && whileExitConnectors.has(node.id) ? 'No' : ''
+      takeEdge(
+        (edge) =>
+          edge.source === node.id &&
+          edge.target === nextNode.id &&
+          edge.label === expectedLabel,
       )
     }
   })
@@ -258,7 +440,7 @@ export function extractFlowStructure(document: DiagramDocument): FlowStructure {
     extraEdges.push({ ...edge })
   }
 
-  return { branches, extraEdges }
+  return { branches, loops, extraEdges }
 }
 
 /** Reconstruye las aristas de un documento a partir de su estructura actual. */
@@ -271,7 +453,13 @@ export function rebuildDocumentEdges(
   const nextDocument: DiagramDocument = {
     meta: { ...document.meta, direction },
     nodes,
-    edges: regenerateEdges(nodes, structure.branches, structure.extraEdges, direction),
+    edges: regenerateEdges(
+      nodes,
+      structure.branches,
+      structure.extraEdges,
+      direction,
+      structure.loops ?? {},
+    ),
   }
   return diagramDocumentSchema.parse(nextDocument)
 }

@@ -225,6 +225,187 @@ describe('flowStructure.ts', () => {
     expect(rebuiltWithoutNode5.edges.some((edge) => edge.id === 'edge_5_1')).toBe(false)
   })
 
+  it('modela PARA con conector de cierre y retorno por el lado izquierdo', () => {
+    const nodes = [
+      { id: 'node_1', order: 0, type: 'terminator', label: 'Inicio' },
+      { id: 'node_2', order: 1, type: 'for_loop', label: 'Item = Valor_Inicial, Valor_Final, ++' },
+      { id: 'node_3', order: 2, type: 'process', label: 'Leer datos' },
+      { id: 'node_4', order: 3, type: 'connector', label: 'A' },
+      { id: 'node_5', order: 4, type: 'terminator', label: 'Fin' },
+    ].map((node) => ({ ...node, x: 0, y: 0, width: 180, height: 72 }))
+    const document = diagramDocumentSchema.parse({
+      meta: { title: 'Ciclo PARA', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+      nodes,
+      edges: [],
+    })
+
+    const rebuilt = rebuildDocumentEdges(document, {
+      branches: {},
+      loops: { node_2: { connector: 'node_4' } },
+      extraEdges: [],
+    })
+    const routes = edgesById(rebuilt.edges)
+
+    expect(routes.get('edge_2_3')).toMatchObject({
+      source: 'node_2',
+      target: 'node_3',
+      label: '',
+      sourceHandle: 'bottom',
+      targetHandle: 'top',
+    })
+    expect(routes.get('edge_4_2_retorno')).toMatchObject({
+      source: 'node_4',
+      target: 'node_2',
+      label: '',
+      sourceHandle: 'left',
+      targetHandle: 'left',
+    })
+    expect(routes.get('edge_4_5')).toMatchObject({
+      source: 'node_4',
+      target: 'node_5',
+      label: '',
+      sourceHandle: 'bottom',
+      targetHandle: 'top',
+    })
+
+    const structure = extractFlowStructure(rebuilt)
+    expect(structure.loops).toEqual({ node_2: { connector: 'node_4' } })
+    expect(structure.extraEdges).toEqual([])
+    expect(rebuildDocumentEdges(rebuilt, structure)).toEqual(rebuilt)
+
+    const horizontal = rebuildDocumentEdges(rebuilt, structure, 'LR')
+    const horizontalReturn = edgesById(horizontal.edges).get('edge_4_2_retorno')
+    expect(horizontalReturn).toMatchObject({
+      sourceHandle: 'top',
+      targetHandle: 'top',
+    })
+  })
+
+  it('modela MIENTRAS con salida Sí al cuerpo, retorno desde el conector y salida No', () => {
+    const nodes = [
+      { id: 'node_1', order: 0, type: 'terminator', label: 'Inicio' },
+      { id: 'node_2', order: 1, type: 'while_loop', label: 'Mas_Dato == 1' },
+      { id: 'node_3', order: 2, type: 'process', label: 'Leer registro' },
+      { id: 'node_4', order: 3, type: 'connector', label: 'B' },
+      { id: 'node_5', order: 4, type: 'terminator', label: 'Fin' },
+    ].map((node) => ({ ...node, x: 0, y: 0, width: 180, height: 80 }))
+    const document = diagramDocumentSchema.parse({
+      meta: { title: 'Ciclo MIENTRAS', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+      nodes,
+      edges: [],
+    })
+
+    const rebuilt = rebuildDocumentEdges(document, {
+      branches: {},
+      loops: { node_2: { connector: 'node_4' } },
+      extraEdges: [],
+    })
+    const routes = edgesById(rebuilt.edges)
+
+    expect(routes.get('edge_2_3')).toMatchObject({
+      source: 'node_2',
+      target: 'node_3',
+      label: 'Sí',
+      sourceHandle: 'bottom',
+      targetHandle: 'top',
+    })
+    expect(routes.get('edge_4_2_retorno')).toMatchObject({
+      source: 'node_4',
+      target: 'node_2',
+      label: '',
+      sourceHandle: 'left',
+      targetHandle: 'left',
+    })
+    expect(routes.get('edge_4_5_no')).toMatchObject({
+      source: 'node_4',
+      target: 'node_5',
+      label: 'No',
+      sourceHandle: 'bottom',
+      targetHandle: 'top',
+    })
+
+    const structure = extractFlowStructure(rebuilt)
+    expect(structure.loops).toEqual({ node_2: { connector: 'node_4' } })
+    expect(structure.extraEdges).toEqual([])
+    expect(rebuildDocumentEdges(rebuilt, structure)).toEqual(rebuilt)
+  })
+
+  it('modela HACER MIENTRAS con conector inicial, retorno Sí y salida No por el pentágono', () => {
+    const nodes = [
+      { id: 'node_1', order: 0, type: 'terminator', label: 'Inicio' },
+      { id: 'node_2', order: 1, type: 'connector', label: 'C' },
+      { id: 'node_3', order: 2, type: 'process', label: 'Leer registro' },
+      { id: 'node_4', order: 3, type: 'do_while_loop', label: 'Mas_Dato == 1' },
+      { id: 'node_5', order: 4, type: 'terminator', label: 'Fin' },
+    ].map((node) => ({ ...node, x: 0, y: 0, width: 180, height: 80 }))
+    const document = diagramDocumentSchema.parse({
+      meta: {
+        title: 'Ciclo HACER MIENTRAS',
+        direction: 'TB',
+        theme: 'corporate-blue',
+        version: '1.0',
+      },
+      nodes,
+      edges: [],
+    })
+
+    const rebuilt = rebuildDocumentEdges(document, {
+      branches: {},
+      loops: { node_4: { connector: 'node_2' } },
+      extraEdges: [],
+    })
+    const routes = edgesById(rebuilt.edges)
+
+    expect(routes.get('edge_2_3')).toMatchObject({
+      source: 'node_2',
+      target: 'node_3',
+      label: '',
+      sourceHandle: 'bottom',
+      targetHandle: 'top',
+    })
+    expect(routes.get('edge_4_2_retorno')).toMatchObject({
+      source: 'node_4',
+      target: 'node_2',
+      label: 'Sí',
+      sourceHandle: 'left',
+      targetHandle: 'left',
+    })
+    expect(routes.get('edge_4_5_no')).toMatchObject({
+      source: 'node_4',
+      target: 'node_5',
+      label: 'No',
+      sourceHandle: 'bottom',
+      targetHandle: 'top',
+    })
+
+    const structure = extractFlowStructure(rebuilt)
+    expect(structure.loops).toEqual({ node_4: { connector: 'node_2' } })
+    expect(structure.extraEdges).toEqual([])
+    expect(rebuildDocumentEdges(rebuilt, structure)).toEqual(rebuilt)
+  })
+
+  it('ignora conectores inexistentes o de otro tipo en la configuración de ciclos', () => {
+    const nodes = [
+      { id: 'node_1', order: 0, type: 'for_loop', label: 'Item = 1, 5, ++' },
+      { id: 'node_2', order: 1, type: 'process', label: 'Cuerpo' },
+      { id: 'node_3', order: 2, type: 'connector', label: 'A' },
+    ].map((node) => ({ ...node, x: 0, y: 0, width: 180, height: 72 }))
+    const document = diagramDocumentSchema.parse({
+      meta: { title: 'Ciclo inválido', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+      nodes,
+      edges: [],
+    })
+
+    const rebuilt = rebuildDocumentEdges(document, {
+      branches: {},
+      loops: { node_1: { connector: 'node_2' } },
+      extraEdges: [],
+    })
+
+    expect(rebuilt.edges.some((edge) => edge.id.endsWith('_retorno'))).toBe(false)
+    expect(extractFlowStructure(rebuilt).loops).toEqual({})
+  })
+
   it('normaliza el orden de los nodos de forma secuencial y estable', () => {
     const demo = createDemoTemplate()
     const shuffled = [...demo.nodes].reverse()
