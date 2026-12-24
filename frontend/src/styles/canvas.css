@@ -88,6 +88,14 @@
   font-size: 13px;
 }
 
+.flow-node--for_loop .flow-node__label,
+.flow-node--while_loop .flow-node__label,
+.flow-node--do_while_loop .flow-node__label {
+  padding-left: 26px;
+  padding-right: 26px;
+  font-size: 13px;
+}
+
 .flow-node--terminator .flow-node__label {
   padding: 10px 26px;
 }

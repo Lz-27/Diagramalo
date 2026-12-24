@@ -289,6 +289,19 @@
   background: currentColor;
 }
 
+.step-card.is-loop .step-card__type {
+  color: var(--accent-strong);
+}
+
+.step-card.is-loop .step-card__type::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 .step-card__actions {
   display: inline-flex;
   align-items: center;
@@ -429,6 +442,71 @@
 .decision-branches__hint {
   margin: 7px 0 0;
   color: #75551d;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+/* ---------- Conectores de ciclos ---------- */
+
+.loop-branches {
+  margin-top: 8px;
+  padding: 8px 9px 9px;
+  border: 1px solid #bfd0ea;
+  border-radius: 7px;
+  background: #f4f8ff;
+}
+
+.loop-branches__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--accent-strong);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.loop-branches__field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  margin: 0;
+}
+
+.loop-branches__label {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.loop-branches .loop-branches__select {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 22px 3px 7px;
+  border: 1px solid #b7c9e7;
+  border-radius: 5px;
+  background-color: #ffffff;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.loop-branches .loop-branches__select:hover {
+  border-color: var(--accent);
+}
+
+.loop-branches .loop-branches__select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(47 85 151 / 15%);
+}
+
+.loop-branches__hint {
+  margin: 7px 0 0;
+  color: var(--ink-soft);
   font-size: 10.5px;
   line-height: 1.35;
 }
