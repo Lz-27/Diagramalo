@@ -88,6 +88,39 @@
   font-size: 13px;
 }
 
+.flow-node--switch .flow-node__label {
+  inset: 0 0 36% 0;
+  align-items: flex-end;
+  padding: 9px 20px 5px;
+  font-size: 12.5px;
+}
+
+.flow-node__switch-options {
+  position: absolute;
+  top: 62%;
+  right: 2%;
+  left: 2%;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  height: 36%;
+  pointer-events: none;
+}
+
+.flow-node__switch-option {
+  display: block;
+  min-width: 0;
+  padding: 2px 4px;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .flow-node--for_loop .flow-node__label,
 .flow-node--while_loop .flow-node__label,
 .flow-node--do_while_loop .flow-node__label {
@@ -230,6 +263,12 @@
   border-color: #e2c69a;
   background: #fffbf2;
   color: var(--warning);
+}
+
+.flow-edge__label--option {
+  border-color: #c7b8e8;
+  background: #faf7ff;
+  color: #5b3fa6;
 }
 
 /* ---------- Controles y minimapa ---------- */
