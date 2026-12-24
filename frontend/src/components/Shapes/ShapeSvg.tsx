@@ -12,7 +12,7 @@ export interface ShapeSvgProps {
 }
 
 /**
- * Trazados SVG vectoriales de las 28 figuras estándar.
+ * Trazados SVG vectoriales de las 31 figuras del catálogo.
  *
  * El `viewBox` 0..100 se estira al tamaño del contenedor; los trazos usan
  * `vector-effect: non-scaling-stroke` para conservar un grosor legible.
@@ -132,6 +132,14 @@ const SHAPE_GEOMETRY: Record<ShapeType, ReactNode> = {
   display: (
     <path d="M 3 50 L 22 3 H 78 C 92 3 97 18 97 50 C 97 82 92 97 78 97 H 22 Z" />
   ),
+
+  // Estructuras repetitivas: hexágono alargado (FOR) y pentágono invertido
+  // con punta izquierda y base recta derecha (WHILE / DO WHILE).
+  for_loop: <polygon points="12,3 88,3 97,50 88,97 12,97 3,50" />,
+
+  while_loop: <polygon points="3,50 26,3 97,3 97,97 26,97" />,
+
+  do_while_loop: <polygon points="3,50 26,3 97,3 97,97 26,97" />,
 }
 
 export function ShapeSvg({
