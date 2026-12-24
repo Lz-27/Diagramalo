@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createDemoTemplate } from '../domain/demoTemplate.ts'
 import { computeNodeHeight } from '../domain/nodeSizing.ts'
-import type { DiagramDocument } from '../domain/ir.ts'
+import type { DiagramDocument, DiagramNode } from '../domain/ir.ts'
 import { diagramDocumentSchema } from '../domain/ir.ts'
+import { getSwitchCellCenterFraction } from '../domain/switchGeometry.ts'
 import { ElkLayoutEngine } from './elkLayout.ts'
 import { rotateEdgeHandles, type LayoutPoint, type LayoutResult } from './layoutEngine.ts'
 
@@ -152,6 +153,78 @@ describe('ElkLayoutEngine', () => {
         expectPointOnPolyline(route.labelPoint, route.points)
       }
     }
+  })
+
+  it('enruta cada opción de SEGÚN desde el centro de su propia casilla', async () => {
+    const switchNode = (
+      id: string,
+      order: number,
+      type: DiagramNode['type'],
+      label: string,
+    ): DiagramNode => ({
+      id,
+      order,
+      type,
+      label,
+      x: 0,
+      y: order * 140,
+      width: type === 'switch' ? 280 : 200,
+      height: type === 'switch' ? 140 : 80,
+    })
+    const document = diagramDocumentSchema.parse({
+      meta: { title: 'SEGÚN', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+      nodes: [
+        switchNode('node_1', 0, 'terminator', 'Inicio'),
+        switchNode('node_2', 1, 'switch', 'Opción =='),
+        switchNode('node_3', 2, 'process', 'Modo = 1'),
+        switchNode('node_4', 3, 'process', 'Modo = 2'),
+        switchNode('node_5', 4, 'process', 'Modo = 3'),
+        switchNode('node_6', 5, 'connector', 'C'),
+        switchNode('node_7', 6, 'terminator', 'Fin'),
+      ],
+      edges: [
+        { id: 'edge_1_2', source: 'node_1', target: 'node_2', sourceHandle: 'bottom', targetHandle: 'top' },
+        { id: 'edge_2_3_op1', source: 'node_2', target: 'node_3', sourceHandle: 'bottom', targetHandle: 'top', label: 'Opción 1' },
+        { id: 'edge_2_4_op2', source: 'node_2', target: 'node_4', sourceHandle: 'bottom', targetHandle: 'top', label: 'Opción 2' },
+        { id: 'edge_2_5_op3', source: 'node_2', target: 'node_5', sourceHandle: 'bottom', targetHandle: 'top', label: 'Opción 3' },
+        { id: 'edge_3_6', source: 'node_3', target: 'node_6', sourceHandle: 'bottom', targetHandle: 'left' },
+        { id: 'edge_4_6', source: 'node_4', target: 'node_6', sourceHandle: 'bottom', targetHandle: 'top' },
+        { id: 'edge_5_6', source: 'node_5', target: 'node_6', sourceHandle: 'bottom', targetHandle: 'right' },
+        { id: 'edge_6_7', source: 'node_6', target: 'node_7', sourceHandle: 'bottom', targetHandle: 'top' },
+      ],
+    })
+
+    const layout = await new ElkLayoutEngine().layout(document)
+    const nodesById = new Map(layout.nodes.map((node) => [node.id, node]))
+    const source = nodesById.get('node_2')!
+    const routesById = new Map(layout.edgeRoutes.map((route) => [route.id, route]))
+
+    for (const [edgeId, optionIndex, targetId] of [
+      ['edge_2_3_op1', 0, 'node_3'],
+      ['edge_2_4_op2', 1, 'node_4'],
+      ['edge_2_5_op3', 2, 'node_5'],
+    ] as const) {
+      const route = routesById.get(edgeId)!
+      const target = nodesById.get(targetId)!
+      const cellCenterX = source.x + source.width * getSwitchCellCenterFraction(optionIndex, 3)
+
+      expectOrthogonalPolyline(route.points)
+      expectPointOnPolyline(route.labelPoint, route.points)
+      expect(route.points[0].x).toBeCloseTo(cellCenterX, 2)
+      expect(route.points[0].y).toBeCloseTo(source.y + source.height, 2)
+      expect(Math.abs(route.points[route.points.length - 1].y - target.y)).toBeLessThanOrEqual(1.5)
+      expect(route.points[route.points.length - 1].x).toBeGreaterThanOrEqual(target.x)
+      expect(route.points[route.points.length - 1].x).toBeLessThanOrEqual(target.x + target.width)
+      // El primer tramo baja verticalmente desde la casilla antes de girar.
+      expect(route.points[1].x).toBeCloseTo(route.points[0].x, 2)
+      expect(route.points[1].y).toBeGreaterThan(route.points[0].y)
+    }
+
+    // Las tres salidas parten de puntos distintos, no del centro del triángulo.
+    const startsX = ['edge_2_3_op1', 'edge_2_4_op2', 'edge_2_5_op3'].map(
+      (edgeId) => routesById.get(edgeId)!.points[0].x,
+    )
+    expect(new Set(startsX).size).toBe(3)
   })
 
   it('devuelve un layout vacío para un documento sin nodos', async () => {

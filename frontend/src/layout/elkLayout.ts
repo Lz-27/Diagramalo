@@ -6,6 +6,7 @@ import ELK, {
 } from 'elkjs/lib/elk.bundled.js'
 import type { DiagramDocument, DiagramEdge, DiagramNode, Direction, Handle } from '../domain/ir.ts'
 import { HANDLES } from '../domain/ir.ts'
+import { getSwitchCellCenterFraction } from '../domain/switchGeometry.ts'
 import {
   DEFAULT_LAYOUT_OPTIONS,
   pointAlongPolyline,
@@ -155,6 +156,119 @@ function boundaryPoint(node: DiagramNode, handle: Handle): LayoutPoint {
   }
 }
 
+const SWITCH_OPTION_EDGE_SUFFIX = /_op(\d+)$/
+
+function switchOptionIndex(edge: DiagramEdge): number | null {
+  const match = SWITCH_OPTION_EDGE_SUFFIX.exec(edge.id)
+  if (!match) {
+    return null
+  }
+  const optionNumber = Number.parseInt(match[1], 10)
+  return Number.isInteger(optionNumber) && optionNumber > 0 ? optionNumber - 1 : null
+}
+
+function collectSwitchOptionCounts(document: DiagramDocument): Map<string, number> {
+  const counts = new Map<string, number>()
+  const nodeById = new Map(document.nodes.map((node) => [node.id, node]))
+  for (const edge of document.edges) {
+    const optionIndex = switchOptionIndex(edge)
+    if (optionIndex === null || nodeById.get(edge.source)?.type !== 'switch') {
+      continue
+    }
+    counts.set(edge.source, Math.max(counts.get(edge.source) ?? 0, optionIndex + 1))
+  }
+  return counts
+}
+
+function simplifyOrthogonalPoints(points: readonly LayoutPoint[]): LayoutPoint[] {
+  const result: LayoutPoint[] = []
+  for (const point of points) {
+    const candidate = {
+      x: roundCoordinate(point.x),
+      y: roundCoordinate(point.y),
+    }
+    const last = result[result.length - 1]
+    if (
+      last &&
+      Math.abs(last.x - candidate.x) <= 0.01 &&
+      Math.abs(last.y - candidate.y) <= 0.01
+    ) {
+      continue
+    }
+    while (result.length >= 2) {
+      const previous = result[result.length - 2]
+      const current = result[result.length - 1]
+      const sameVertical =
+        Math.abs(previous.x - current.x) <= 0.01 &&
+        Math.abs(current.x - candidate.x) <= 0.01
+      const sameHorizontal =
+        Math.abs(previous.y - current.y) <= 0.01 &&
+        Math.abs(current.y - candidate.y) <= 0.01
+      if (!sameVertical && !sameHorizontal) {
+        break
+      }
+      result.pop()
+    }
+    result.push(candidate)
+  }
+  return result
+}
+
+/**
+ * Reancla una arista de opción de SEGÚN al centro inferior de su propia
+ * casilla. Conserva el carril y el resto del recorrido calculado por ELK para
+ * no cruzar los nodos de la siguiente capa.
+ */
+function rerouteSwitchOptionPoints(
+  points: readonly LayoutPoint[],
+  source: LayoutNodeResult,
+  cellCenterX: number,
+): LayoutPoint[] {
+  if (points.length < 2) {
+    return [...points]
+  }
+
+  const start: LayoutPoint = {
+    x: roundCoordinate(cellCenterX),
+    y: roundCoordinate(source.y + source.height),
+  }
+  const originalStartX = points[0].x
+  const last = points[points.length - 1]
+  const horizontalIndex = points.findIndex(
+    (point, index) => index > 0 && Math.abs(point.x - originalStartX) > 0.05,
+  )
+
+  if (horizontalIndex === -1) {
+    if (Math.abs(cellCenterX - originalStartX) <= 0.05) {
+      return simplifyOrthogonalPoints([start, { x: originalStartX, y: last.y }])
+    }
+    const availableDrop = last.y - start.y
+    const drop = availableDrop > 0 ? Math.min(20, Math.max(8, availableDrop / 3)) : 0
+    const laneY = roundCoordinate(
+      availableDrop > 0
+        ? Math.min(last.y, start.y + drop)
+        : Math.max(start.y, last.y),
+    )
+    return simplifyOrthogonalPoints([
+      start,
+      { x: start.x, y: laneY },
+      { x: last.x, y: laneY },
+      last,
+    ])
+  }
+
+  if (Math.abs(cellCenterX - originalStartX) <= 0.05) {
+    return simplifyOrthogonalPoints([start, ...points.slice(1)])
+  }
+
+  const laneY = points[horizontalIndex].y
+  return simplifyOrthogonalPoints([
+    start,
+    { x: start.x, y: laneY },
+    ...points.slice(horizontalIndex),
+  ])
+}
+
 function fallbackRoutePoints(
   edge: DiagramEdge,
   nodesById: ReadonlyMap<string, DiagramNode>,
@@ -234,10 +348,27 @@ export class ElkLayoutEngine implements LayoutEngine {
       (laidOut.edges ?? []).map((edge) => [edge.id, edge as ElkExtendedEdge]),
     )
     const nodesById = new Map(document.nodes.map((node) => [node.id, node]))
+    const layoutNodesById = new Map(nodes.map((node) => [node.id, node]))
+    const switchOptionCounts = collectSwitchOptionCounts(document)
 
     const edgeRoutes: LayoutEdgeRoute[] = document.edges.map((edge) => {
       const extracted = extractRoutePoints(elkEdgesById.get(edge.id)?.sections)
-      const points = extracted.length >= 2 ? extracted : fallbackRoutePoints(edge, nodesById)
+      let points = extracted.length >= 2 ? extracted : fallbackRoutePoints(edge, nodesById)
+      const optionIndex = switchOptionIndex(edge)
+      const sourceNode = layoutNodesById.get(edge.source)
+      if (
+        direction === 'TB' &&
+        optionIndex !== null &&
+        sourceNode &&
+        nodesById.get(edge.source)?.type === 'switch' &&
+        edge.sourceHandle === 'bottom'
+      ) {
+        const optionCount = switchOptionCounts.get(edge.source) ?? optionIndex + 1
+        const cellCenterX =
+          sourceNode.x +
+          sourceNode.width * getSwitchCellCenterFraction(optionIndex, optionCount)
+        points = rerouteSwitchOptionPoints(points, sourceNode, cellCenterX)
+      }
       return {
         id: edge.id,
         source: edge.source,
