@@ -7,7 +7,7 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
-import { sortNodesByOrder } from '../../domain/flowStructure.ts'
+import { isLoopControlType, sortNodesByOrder } from '../../domain/flowStructure.ts'
 import {
   SHAPE_CATEGORIES,
   getShapeDefinition,
@@ -18,6 +18,7 @@ import { getNodeStyle, getTheme } from '../../domain/themes.ts'
 import { useDiagramStore } from '../../store/diagramStore.ts'
 import { ShapeSvg } from '../Shapes/ShapeSvg.tsx'
 import { DecisionBranches } from './DecisionBranches.tsx'
+import { LoopBranches } from './LoopBranches.tsx'
 import { ShapePicker } from './ShapePicker.tsx'
 import '../../styles/sidebar.css'
 
@@ -27,6 +28,7 @@ type StepControl = 'up' | 'down'
 export function Sidebar() {
   const nodes = useDiagramStore((state) => state.document.nodes)
   const branches = useDiagramStore((state) => state.branches)
+  const loops = useDiagramStore((state) => state.loops)
   const themeId = useDiagramStore((state) => state.document.meta.theme)
   const selectedNodeId = useDiagramStore((state) => state.selectedNodeId)
   const addStep = useDiagramStore((state) => state.addStep)
@@ -36,6 +38,7 @@ export function Sidebar() {
   const deleteStep = useDiagramStore((state) => state.deleteStep)
   const reorderSteps = useDiagramStore((state) => state.reorderSteps)
   const setDecisionBranch = useDiagramStore((state) => state.setDecisionBranch)
+  const setLoopConnector = useDiagramStore((state) => state.setLoopConnector)
   const selectNode = useDiagramStore((state) => state.selectNode)
 
   const [pickerNodeId, setPickerNodeId] = useState<string | null>(null)
@@ -258,6 +261,7 @@ export function Sidebar() {
                       'step-card',
                       isSelected ? 'is-selected' : '',
                       node.type === 'decision' ? 'is-decision' : '',
+                      isLoopControlType(node.type) ? 'is-loop' : '',
                     ]
                       .filter(Boolean)
                       .join(' ')}
@@ -413,6 +417,17 @@ export function Sidebar() {
                         branch={branches[node.id]}
                         onSelectBranch={(branch, targetNodeId) => {
                           setDecisionBranch(node.id, branch, targetNodeId)
+                        }}
+                      />
+                    ) : isLoopControlType(node.type) ? (
+                      <LoopBranches
+                        nodeId={node.id}
+                        nodeType={node.type}
+                        stepNumber={stepNumber}
+                        steps={steps}
+                        loop={loops[node.id]}
+                        onSelectConnector={(connectorNodeId) => {
+                          setLoopConnector(node.id, connectorNodeId)
                         }}
                       />
                     ) : null}
