@@ -3,6 +3,7 @@ import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import type { Direction, NodeStyle } from '../../domain/ir.ts'
 import type { ShapeType } from '../../domain/shapeRegistry.ts'
 import { ShapeSvg } from '../Shapes/ShapeSvg.tsx'
+import { resolveSwitchOptionLabels } from './flowPresentation.ts'
 
 export type FlowchartNodeData = {
   label: string
@@ -11,13 +12,25 @@ export type FlowchartNodeData = {
   order: number
   isSelected: boolean
   direction: Direction
+  /** Etiquetas de las casillas de opción cuando la figura es `switch`. */
+  switchOptions?: readonly string[]
 }
 
 export type FlowchartFlowNode = Node<FlowchartNodeData, 'flowchart'>
 
-function FlowchartNodeComponent({ data }: NodeProps<FlowchartFlowNode>) {
+export interface FlowchartNodeViewProps {
+  data: FlowchartNodeData
+}
+
+/**
+ * Presentación de un paso del diagrama. Se separa del envoltorio de React Flow
+ * para poder validar el marcado sin un proveedor de nodos.
+ */
+export function FlowchartNodeView({ data }: FlowchartNodeViewProps) {
   const isEmpty = data.label.trim().length === 0
   const displayLabel = isEmpty ? 'Sin etiqueta' : data.label
+  const isSwitch = data.shapeType === 'switch'
+  const switchOptions = isSwitch ? resolveSwitchOptionLabels(data.switchOptions) : []
 
   return (
     <div
@@ -31,6 +44,52 @@ function FlowchartNodeComponent({ data }: NodeProps<FlowchartFlowNode>) {
         .join(' ')}
       title={isEmpty ? 'Sin etiqueta' : data.label}
     >
+      <div className="flow-node__shape" aria-hidden="true">
+        <ShapeSvg
+          type={data.shapeType}
+          fill={data.style.fill}
+          stroke={data.style.stroke}
+          optionCount={isSwitch ? switchOptions.length : undefined}
+        />
+      </div>
+      <div
+        className={[
+          'flow-node__label',
+          isSwitch ? 'flow-node__label--switch' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        <span style={{ color: isEmpty ? 'var(--muted)' : data.style.textColor }}>
+          {displayLabel}
+        </span>
+      </div>
+      {isSwitch ? (
+        <div
+          className="flow-node__switch-options"
+          style={{ color: data.style.textColor }}
+        >
+          {switchOptions.map((option, index) => (
+            <span
+              key={`${index}-${option}`}
+              className="flow-node__switch-option"
+              title={option}
+            >
+              {option}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <span className="flow-node__order" aria-hidden="true">
+        {data.order + 1}
+      </span>
+    </div>
+  )
+}
+
+function FlowchartNodeComponent({ data }: NodeProps<FlowchartFlowNode>) {
+  return (
+    <>
       <Handle
         id="in"
         type="target"
@@ -45,18 +104,8 @@ function FlowchartNodeComponent({ data }: NodeProps<FlowchartFlowNode>) {
         className="flow-node__handle"
         isConnectable={false}
       />
-      <div className="flow-node__shape" aria-hidden="true">
-        <ShapeSvg type={data.shapeType} fill={data.style.fill} stroke={data.style.stroke} />
-      </div>
-      <div className="flow-node__label">
-        <span style={{ color: isEmpty ? 'var(--muted)' : data.style.textColor }}>
-          {displayLabel}
-        </span>
-      </div>
-      <span className="flow-node__order" aria-hidden="true">
-        {data.order + 1}
-      </span>
-    </div>
+      <FlowchartNodeView data={data} />
+    </>
   )
 }
 
