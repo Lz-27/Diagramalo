@@ -168,6 +168,18 @@ describe('diagramStore · estructuras condicionales', () => {
     expect(store.getState().setSwitchOption('node_3', 0, { label: 'x' })).toBe(false)
     expect(store.getState().addSwitchOption('node_3')).toBe(false)
     expect(store.getState().removeSwitchOption('node_2', -1)).toBe(false)
+
+    // La edición conserva espacios mientras se escribe, pero la arista usa la etiqueta recortada.
+    expect(store.getState().setSwitchOption('node_2', 0, { label: 'Caso uno ' })).toBe(true)
+    expect(store.getState().switches.node_2?.options[0].label).toBe('Caso uno ')
+    expect(store.getState().setSwitchConnector('node_2', 'node_6')).toBe(true)
+    expect(store.getState().setSwitchOption('node_2', 0, { target: 'node_3' })).toBe(true)
+    expect(
+      store.getState().document.edges.find((edge) => edge.id === 'edge_2_3_op1')?.label,
+    ).toBe('Caso uno')
+    expect(
+      store.getState().document.edges.find((edge) => edge.id === 'edge_2_6_op2')?.label,
+    ).toBe('Opción 2')
   })
 
   it('modela una decisión con ramas Sí/No y conector de convergencia', () => {

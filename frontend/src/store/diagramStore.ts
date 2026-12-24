@@ -930,8 +930,10 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
             nextTarget = target
           }
         }
+        // Conserva el texto tal cual se escribe para permitir espacios al editar;
+        // las aristas y la vista normalizan vacíos y extremos al dibujar.
         const nextLabel =
-          patch.label !== undefined ? patch.label.trim() : currentOption.label
+          patch.label !== undefined ? patch.label : currentOption.label
         if (
           nextTarget === currentOption.target &&
           nextLabel === currentOption.label
