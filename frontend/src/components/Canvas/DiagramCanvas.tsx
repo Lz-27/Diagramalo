@@ -205,10 +205,10 @@ function DiagramCanvasInner() {
             pannable
             zoomable
             nodeColor={(node) =>
-              (node.data as FlowchartFlowNode['data']).style.fill || '#DCE6F2'
+              (node.data as FlowchartFlowNode['data']).style.fill || '#E4EEFB'
             }
             nodeStrokeColor={(node) =>
-              (node.data as FlowchartFlowNode['data']).style.stroke || '#2F5597'
+              (node.data as FlowchartFlowNode['data']).style.stroke || '#1E4B8F'
             }
             maskColor="rgb(20 33 61 / 10%)"
             maskStrokeColor="var(--accent)"

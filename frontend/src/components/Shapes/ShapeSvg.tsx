@@ -27,7 +27,7 @@ function buildSwitchGeometry(optionCount: number): ReactNode {
           x={2 + index * cellWidth}
           y="62"
           width={cellWidth}
-          height="36"
+          height="38"
         />
       ))}
     </>
@@ -171,9 +171,9 @@ const SHAPE_GEOMETRY: Record<ShapeType, ReactNode> = {
 
 export function ShapeSvg({
   type,
-  fill = '#DCE6F2',
-  stroke = '#2F5597',
-  strokeWidth = 1.5,
+  fill = '#E4EEFB',
+  stroke = '#1E4B8F',
+  strokeWidth,
   className,
   title,
   optionCount = DEFAULT_SWITCH_OPTION_COUNT,
@@ -181,6 +181,7 @@ export function ShapeSvg({
   const classes = className ? `shape-svg ${className}` : 'shape-svg'
   const geometry =
     type === 'switch' ? buildSwitchGeometry(optionCount) : SHAPE_GEOMETRY[type]
+  const resolvedStrokeWidth = strokeWidth ?? (type === 'connector' ? 1.35 : 1.8)
 
   return (
     <svg
@@ -189,7 +190,7 @@ export function ShapeSvg({
       preserveAspectRatio="none"
       fill={fill}
       stroke={stroke}
-      strokeWidth={strokeWidth}
+      strokeWidth={resolvedStrokeWidth}
       strokeLinejoin="round"
       strokeLinecap="round"
       role={title ? 'img' : undefined}
