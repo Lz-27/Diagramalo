@@ -15,7 +15,7 @@ function renderPicker(currentType: 'decision' | 'process' = 'decision') {
 }
 
 describe('ShapePicker', () => {
-  it('agrupa las 28 figuras en las 6 categorías del catálogo', () => {
+  it('agrupa las 31 figuras en las 7 categorías del catálogo', () => {
     const html = renderPicker()
 
     const categoryMatches = html.match(/class="shape-picker__category"/g) ?? []

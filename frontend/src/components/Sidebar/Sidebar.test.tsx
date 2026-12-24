@@ -33,12 +33,15 @@ describe('Sidebar', () => {
     expect(HTML).not.toMatch(/<button[^>]*disabled=""[^>]*aria-label="Bajar paso 1"/)
   })
 
-  it('incluye el compositor rápido con las 28 figuras agrupadas por categoría', () => {
+  it('incluye el compositor rápido con las 31 figuras agrupadas por categoría', () => {
     expect(HTML).toContain('id="new-step-label"')
     const optionGroups = HTML.match(/<optgroup[\s\S]*?<\/optgroup>/g) ?? []
-    expect(optionGroups).toHaveLength(6)
-    expect(optionGroups.join('').match(/<option value=/g)).toHaveLength(28)
+    expect(optionGroups).toHaveLength(7)
+    expect(optionGroups.join('').match(/<option value=/g)).toHaveLength(31)
     expect(HTML).toContain('<option value="decision">Decisión</option>')
+    expect(HTML).toContain('<option value="for_loop">PARA (FOR)</option>')
+    expect(HTML).toContain('<option value="while_loop">MIENTRAS (WHILE)</option>')
+    expect(HTML).toContain('<option value="do_while_loop">HACER MIENTRAS (DO WHILE)</option>')
     expect(HTML).toContain('Enter o Tab agregan el paso')
   })
 
