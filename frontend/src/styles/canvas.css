@@ -48,18 +48,18 @@
 .flow-node__shape {
   position: absolute;
   inset: 0;
-  filter: drop-shadow(0 2px 2px rgb(20 33 61 / 10%));
+  filter: drop-shadow(0 2px 3px rgb(20 33 61 / 14%));
   transition: filter 160ms ease;
 }
 
 .flow-node:hover .flow-node__shape {
-  filter: drop-shadow(0 4px 6px rgb(20 33 61 / 18%));
+  filter: drop-shadow(0 4px 8px rgb(20 33 61 / 20%));
 }
 
 .flow-node.is-selected .flow-node__shape {
   filter:
-    drop-shadow(0 0 1.5px var(--accent))
-    drop-shadow(0 0 3px rgb(47 85 151 / 55%));
+    drop-shadow(0 0 2px var(--accent))
+    drop-shadow(0 0 5px rgb(31 78 140 / 55%));
 }
 
 .flow-node__label {
@@ -72,6 +72,7 @@
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.25;
+  letter-spacing: 0.005em;
   text-align: center;
   pointer-events: none;
 }
@@ -81,6 +82,7 @@
   max-width: 100%;
   overflow-wrap: anywhere;
   text-wrap: balance;
+  white-space: pre-line;
 }
 
 .flow-node--decision .flow-node__label {
@@ -88,13 +90,70 @@
   font-size: 13px;
 }
 
+.flow-node--switch .flow-node__label {
+  inset: 0 0 38% 0;
+  align-items: flex-end;
+  padding: 9px 20px 4px;
+  font-size: 12.5px;
+}
+
+.flow-node__switch-options {
+  position: absolute;
+  top: 62%;
+  right: 2%;
+  left: 2%;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  height: 38%;
+  pointer-events: none;
+}
+
+.flow-node__switch-option {
+  display: block;
+  min-width: 0;
+  padding: 2px 4px;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-node--for_loop .flow-node__label,
+.flow-node--while_loop .flow-node__label,
+.flow-node--do_while_loop .flow-node__label {
+  padding-left: 26px;
+  padding-right: 26px;
+  font-size: 13px;
+}
+
 .flow-node--terminator .flow-node__label {
   padding: 10px 26px;
 }
 
+.flow-node--connector .flow-node__shape {
+  filter: drop-shadow(0 1px 2px rgb(20 33 61 / 15%));
+}
+
 .flow-node--connector .flow-node__label {
-  padding: 16px;
-  font-size: 12px;
+  padding: 7px;
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.flow-node--connector .flow-node__order {
+  top: -5px;
+  left: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-color: var(--line);
+  color: var(--muted);
+  font-size: 9px;
 }
 
 .flow-node--offpage_connector .flow-node__label {
@@ -137,11 +196,6 @@
 .flow-node--magnetic_disk .flow-node__order,
 .flow-node--direct_access .flow-node__order {
   top: 2px;
-}
-
-.flow-node.is-empty .flow-node__label span {
-  font-style: italic;
-  font-weight: 500;
 }
 
 .flow-node__order {
@@ -222,6 +276,12 @@
   border-color: #e2c69a;
   background: #fffbf2;
   color: var(--warning);
+}
+
+.flow-edge__label--option {
+  border-color: #c7b8e8;
+  background: #faf7ff;
+  color: #5b3fa6;
 }
 
 /* ---------- Controles y minimapa ---------- */

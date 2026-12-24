@@ -15,7 +15,7 @@ function renderPicker(currentType: 'decision' | 'process' = 'decision') {
 }
 
 describe('ShapePicker', () => {
-  it('agrupa las 28 figuras en las 6 categorías del catálogo', () => {
+  it('agrupa las 32 figuras en las 8 categorías del catálogo', () => {
     const html = renderPicker()
 
     const categoryMatches = html.match(/class="shape-picker__category"/g) ?? []
@@ -38,7 +38,9 @@ describe('ShapePicker', () => {
     expect(activeMatches).toHaveLength(1)
     expect(html).toContain('aria-pressed="true"')
     expect(html).toContain('Decisión')
-    expect(html).toContain('Rombo de bifurcación condicional con salidas Sí / No.')
+    expect(html).toContain(
+      'Rombo de bifurcación condicional con salidas Sí / No que convergen en un conector.',
+    )
     expect(html).toContain('180 × 96 px')
     expect(html).toContain('aria-label="Cerrar selector de figuras"')
   })

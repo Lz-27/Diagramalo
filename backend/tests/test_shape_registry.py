@@ -48,12 +48,16 @@ EXPECTED_TYPES = [
     "magnetic_disk",
     "direct_access",
     "display",
+    "for_loop",
+    "while_loop",
+    "do_while_loop",
+    "switch",
 ]
 
 
-def test_catalog_has_28_unique_shapes_in_plan_order() -> None:
-    assert len(SHAPE_DEFINITIONS) == 28
-    assert len(SHAPE_REGISTRY) == 28
+def test_catalog_has_32_unique_shapes_in_plan_order() -> None:
+    assert len(SHAPE_DEFINITIONS) == 32
+    assert len(SHAPE_REGISTRY) == 32
     assert list(SHAPE_KEYS) == EXPECTED_TYPES
 
 
@@ -75,12 +79,17 @@ def test_all_categories_are_used() -> None:
 
 def test_get_shape_returns_definition_and_rejects_unknown() -> None:
     assert get_shape("decision").ooxml_preset == "flowChartDecision"
+    assert get_shape("switch").category == "Condicionales"
+    assert get_shape("switch").ooxml_preset == "flowChartExtract"
+    assert get_shape("for_loop").category == "Ciclos"
+    assert get_shape("while_loop").ooxml_preset == "flowChartDisplay"
+    assert get_shape("do_while_loop").dia_type == "Flowchart - Display"
 
     with pytest.raises(KeyError, match="Figura desconocida"):
         get_shape("not_a_shape")
 
 
-def test_frontend_and_backend_registries_share_the_same_28_shape_ids() -> None:
+def test_frontend_and_backend_registries_share_the_same_32_shape_ids() -> None:
     assert FRONTEND_SHAPE_REGISTRY.is_file(), (
         f"No se encontró el registro TypeScript en {FRONTEND_SHAPE_REGISTRY}"
     )
@@ -91,8 +100,22 @@ def test_frontend_and_backend_registries_share_the_same_28_shape_ids() -> None:
         r"^\s*ooxmlPreset:\s*'([A-Za-z]+)',\s*$", source, re.MULTILINE
     )
 
-    assert len(frontend_types) == 28
+    assert len(frontend_types) == 32
     assert frontend_types == list(SHAPE_KEYS)
     assert frontend_presets == [
         shape.ooxml_preset for shape in SHAPE_DEFINITIONS
+    ]
+
+
+def test_conditionals_category_contains_decision_and_switch() -> None:
+    assert [
+        shape.type for shape in SHAPE_DEFINITIONS if shape.category == "Condicionales"
+    ] == ["decision", "switch"]
+
+
+def test_loops_category_contains_the_three_repetitive_structures() -> None:
+    assert [shape.type for shape in SHAPE_DEFINITIONS if shape.category == "Ciclos"] == [
+        "for_loop",
+        "while_loop",
+        "do_while_loop",
     ]

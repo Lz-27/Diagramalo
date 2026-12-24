@@ -1,18 +1,22 @@
 /**
- * Catálogo maestro de las 28 figuras estándar (ISO / OOXML / Dia).
+ * Catálogo maestro de las 32 figuras: 28 estándar (ISO / OOXML / Dia), las
+ * 3 estructuras repetitivas (PARA, MIENTRAS y HACER MIENTRAS) y la estructura
+ * condicional múltiple SEGÚN (SWITCH).
  *
  * Este registro es el espejo en TypeScript de
  * `backend/app/domain/shape_registry.py`. Ambos deben mantener exactamente los
- * mismos 28 identificadores (`type`).
+ * mismos 32 identificadores (`type`).
  */
 
 export const SHAPE_CATEGORIES = [
   'Básicas',
+  'Condicionales',
   'Procesos',
   'Datos',
   'Documentos',
   'E/S y Manual',
   'Conectores y Lógica',
+  'Ciclos',
 ] as const
 
 export type ShapeCategory = (typeof SHAPE_CATEGORIES)[number]
@@ -46,6 +50,10 @@ export const SHAPE_TYPES = [
   'magnetic_disk',
   'direct_access',
   'display',
+  'for_loop',
+  'while_loop',
+  'do_while_loop',
+  'switch',
 ] as const
 
 export type ShapeType = (typeof SHAPE_TYPES)[number]
@@ -85,8 +93,8 @@ export const SHAPE_REGISTRY: Readonly<Record<ShapeType, ShapeDefinition>> = {
   decision: {
     type: 'decision',
     nameEs: 'Decisión',
-    category: 'Básicas',
-    description: 'Rombo de bifurcación condicional con salidas Sí / No.',
+    category: 'Condicionales',
+    description: 'Rombo de bifurcación condicional con salidas Sí / No que convergen en un conector.',
     defaultWidth: 180,
     defaultHeight: 96,
     ooxmlPreset: 'flowChartDecision',
@@ -186,9 +194,9 @@ export const SHAPE_REGISTRY: Readonly<Record<ShapeType, ShapeDefinition>> = {
     type: 'connector',
     nameEs: 'Conector',
     category: 'Conectores y Lógica',
-    description: 'Conector circular para enlazar secciones del diagrama.',
-    defaultWidth: 96,
-    defaultHeight: 96,
+    description: 'Conector circular compacto para enlazar secciones del diagrama.',
+    defaultWidth: 52,
+    defaultHeight: 52,
     ooxmlPreset: 'flowChartConnector',
     diaType: 'Flowchart - Ellipse',
   },
@@ -341,6 +349,50 @@ export const SHAPE_REGISTRY: Readonly<Record<ShapeType, ShapeDefinition>> = {
     defaultHeight: 72,
     ooxmlPreset: 'flowChartDisplay',
     diaType: 'Flowchart - Display',
+  },
+  for_loop: {
+    type: 'for_loop',
+    nameEs: 'PARA (FOR)',
+    category: 'Ciclos',
+    description:
+      'Ciclo controlado por contador: Variable = Valor Inicial, Valor Final, Operador (hexágono alargado).',
+    defaultWidth: 200,
+    defaultHeight: 72,
+    ooxmlPreset: 'flowChartPreparation',
+    diaType: 'Flowchart - Preparation',
+  },
+  while_loop: {
+    type: 'while_loop',
+    nameEs: 'MIENTRAS (WHILE)',
+    category: 'Ciclos',
+    description:
+      'Ciclo con condición al inicio: repite el cuerpo mientras la condición sea verdadera (pentágono invertido).',
+    defaultWidth: 180,
+    defaultHeight: 80,
+    ooxmlPreset: 'flowChartDisplay',
+    diaType: 'Flowchart - Display',
+  },
+  do_while_loop: {
+    type: 'do_while_loop',
+    nameEs: 'HACER MIENTRAS (DO WHILE)',
+    category: 'Ciclos',
+    description:
+      'Ciclo con condición al final: ejecuta el cuerpo al menos una vez y repite mientras la condición sea verdadera (pentágono invertido).',
+    defaultWidth: 180,
+    defaultHeight: 80,
+    ooxmlPreset: 'flowChartDisplay',
+    diaType: 'Flowchart - Display',
+  },
+  switch: {
+    type: 'switch',
+    nameEs: 'SEGÚN (SWITCH)',
+    category: 'Condicionales',
+    description:
+      'Condicional múltiple: triángulo superior con la expresión selector y fila de casillas adyacentes para cada opción; todas las ramas convergen en un conector.',
+    defaultWidth: 280,
+    defaultHeight: 140,
+    ooxmlPreset: 'flowChartExtract',
+    diaType: 'Flowchart - Extract',
   },
 }
 

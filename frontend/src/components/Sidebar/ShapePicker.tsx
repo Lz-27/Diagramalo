@@ -16,7 +16,7 @@ export interface ShapePickerProps {
 }
 
 /**
- * Selector visual compacto de las 28 figuras, agrupadas por las 6 categorías
+ * Selector visual compacto de las 32 figuras, agrupadas por las 8 categorías
  * del catálogo. Cada figura se aplica con un solo clic.
  */
 export function ShapePicker({

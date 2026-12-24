@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { ShapeType } from '../../domain/shapeRegistry.ts'
+import { SWITCH_OPTION_GEOMETRY } from '../../domain/switchGeometry.ts'
 import './ShapeSvg.css'
 
 export interface ShapeSvgProps {
@@ -9,10 +10,37 @@ export interface ShapeSvgProps {
   strokeWidth?: number
   className?: string
   title?: string
+  /** Cantidad de casillas de opción dibujadas para la figura `switch`. */
+  optionCount?: number
+}
+
+export const DEFAULT_SWITCH_OPTION_COUNT = 3
+
+function buildSwitchGeometry(optionCount: number): ReactNode {
+  const cells = Math.max(1, Math.floor(optionCount))
+  const left = SWITCH_OPTION_GEOMETRY.left * 100
+  const right = SWITCH_OPTION_GEOMETRY.right * 100
+  const top = SWITCH_OPTION_GEOMETRY.top * 100
+  const bottom = SWITCH_OPTION_GEOMETRY.bottom * 100
+  const cellWidth = (right - left) / cells
+  return (
+    <>
+      <polygon points={`50,2 ${right},${top} ${left},${top}`} />
+      {Array.from({ length: cells }, (_, index) => (
+        <rect
+          key={`switch-cell-${index}`}
+          x={left + index * cellWidth}
+          y={top}
+          width={cellWidth}
+          height={bottom - top}
+        />
+      ))}
+    </>
+  )
 }
 
 /**
- * Trazados SVG vectoriales de las 28 figuras estándar.
+ * Trazados SVG vectoriales de las 32 figuras del catálogo.
  *
  * El `viewBox` 0..100 se estira al tamaño del contenedor; los trazos usan
  * `vector-effect: non-scaling-stroke` para conservar un grosor legible.
@@ -132,17 +160,33 @@ const SHAPE_GEOMETRY: Record<ShapeType, ReactNode> = {
   display: (
     <path d="M 3 50 L 22 3 H 78 C 92 3 97 18 97 50 C 97 82 92 97 78 97 H 22 Z" />
   ),
+
+  // Estructuras repetitivas: hexágono alargado (FOR) y pentágono invertido
+  // con punta izquierda y base recta derecha (WHILE / DO WHILE).
+  for_loop: <polygon points="12,3 88,3 97,50 88,97 12,97 3,50" />,
+
+  while_loop: <polygon points="3,50 26,3 97,3 97,97 26,97" />,
+
+  do_while_loop: <polygon points="3,50 26,3 97,3 97,97 26,97" />,
+
+  // Condicional múltiple: triángulo superior ancho acoplado a la fila de
+  // casillas de opciones (la cantidad se ajusta con `optionCount`).
+  switch: buildSwitchGeometry(DEFAULT_SWITCH_OPTION_COUNT),
 }
 
 export function ShapeSvg({
   type,
-  fill = '#DCE6F2',
-  stroke = '#2F5597',
-  strokeWidth = 1.5,
+  fill = '#E4EEFB',
+  stroke = '#1E4B8F',
+  strokeWidth,
   className,
   title,
+  optionCount = DEFAULT_SWITCH_OPTION_COUNT,
 }: ShapeSvgProps) {
   const classes = className ? `shape-svg ${className}` : 'shape-svg'
+  const geometry =
+    type === 'switch' ? buildSwitchGeometry(optionCount) : SHAPE_GEOMETRY[type]
+  const resolvedStrokeWidth = strokeWidth ?? (type === 'connector' ? 1.35 : 1.8)
 
   return (
     <svg
@@ -151,7 +195,7 @@ export function ShapeSvg({
       preserveAspectRatio="none"
       fill={fill}
       stroke={stroke}
-      strokeWidth={strokeWidth}
+      strokeWidth={resolvedStrokeWidth}
       strokeLinejoin="round"
       strokeLinecap="round"
       role={title ? 'img' : undefined}
@@ -159,7 +203,7 @@ export function ShapeSvg({
       aria-hidden={title ? undefined : true}
       focusable="false"
     >
-      {SHAPE_GEOMETRY[type]}
+      {geometry}
     </svg>
   )
 }

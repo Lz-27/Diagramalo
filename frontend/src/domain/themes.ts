@@ -21,26 +21,26 @@ export const THEMES: Readonly<Record<ThemeId, DiagramTheme>> = {
   'corporate-blue': {
     id: 'corporate-blue',
     name: 'Corporativo azul',
-    node: { fill: '#DCE6F2', stroke: '#2F5597', textColor: '#1F2A44' },
-    accent: { fill: '#4472C4', stroke: '#2F5597', textColor: '#FFFFFF' },
+    node: { fill: '#E4EEFB', stroke: '#1E4B8F', textColor: '#16305A' },
+    accent: { fill: '#2F62B5', stroke: '#1B3F7A', textColor: '#FFFFFF' },
   },
   'clean-slate': {
     id: 'clean-slate',
     name: 'Pizarra limpia',
-    node: { fill: '#F1F5F9', stroke: '#475569', textColor: '#0F172A' },
+    node: { fill: '#F4F7FB', stroke: '#3E4C63', textColor: '#152033' },
     accent: { fill: '#334155', stroke: '#1E293B', textColor: '#FFFFFF' },
   },
   'minimal-gray': {
     id: 'minimal-gray',
     name: 'Gris minimalista',
-    node: { fill: '#FFFFFF', stroke: '#4B5563', textColor: '#111827' },
-    accent: { fill: '#E5E7EB', stroke: '#374151', textColor: '#111827' },
+    node: { fill: '#FFFFFF', stroke: '#374151', textColor: '#111827' },
+    accent: { fill: '#EEF1F5', stroke: '#1F2937', textColor: '#111827' },
   },
   'emerald-ops': {
     id: 'emerald-ops',
     name: 'Esmeralda operativo',
-    node: { fill: '#ECFDF5', stroke: '#047857', textColor: '#064E3B' },
-    accent: { fill: '#059669', stroke: '#065F46', textColor: '#FFFFFF' },
+    node: { fill: '#E9FBF3', stroke: '#047857', textColor: '#064E3B' },
+    accent: { fill: '#047857', stroke: '#065F46', textColor: '#FFFFFF' },
   },
 }
 

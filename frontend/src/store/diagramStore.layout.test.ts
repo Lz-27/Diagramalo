@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { computeNodeWidth } from '../domain/nodeSizing.ts'
 import { ElkLayoutEngine } from '../layout/elkLayout.ts'
 import type { LayoutPoint, LayoutResult } from '../layout/layoutEngine.ts'
 import { createDiagramStore, type DiagramStore } from './diagramStore.ts'
@@ -108,7 +109,7 @@ describe('integracion diagramStore + ElkLayoutEngine', () => {
     expect(decisionLayout.durationMs).toBeLessThan(100)
     expectNoOverlaps(decisionLayout)
     expect(decisionLayout.nodes.find((node) => node.id === 'node_6')).toMatchObject({
-      width: 180,
+      width: computeNodeWidth('decision', 'Notificar al cliente'),
       height: 96,
     })
 

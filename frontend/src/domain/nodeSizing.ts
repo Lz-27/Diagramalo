@@ -5,14 +5,22 @@ import { getShapeDefinition, type ShapeType } from './shapeRegistry.ts'
  * Estimación del espacio necesario para una etiqueta multilínea.
  *
  * Las métricas buscan ser ligeramente conservadoras para que el nodo nunca
- * recorte el texto. El alto calculado se guarda en el IR (`DiagramNode.height`)
- * antes de ejecutar ELK.js, de modo que pantalla, Word y Dia comparten la misma
- * caja suficiente para el contenido.
+ * recorte el texto. El tamaño calculado se guarda en el IR (`width` y
+ * `height`) antes de ejecutar ELK.js, de modo que pantalla, Word y Dia
+ * comparten la misma caja suficiente para el contenido.
  */
 
 const LINE_HEIGHT_EM = 1.25
 const CHAR_WIDTH_EM = 0.62
 const HEIGHT_STEP = 4
+const WIDTH_STEP = 4
+/** Crecimiento máximo del ancho respecto al ancho por defecto de la figura. */
+const MAX_WIDTH_FACTOR = 1.8
+
+export interface NodeSize {
+  readonly width: number
+  readonly height: number
+}
 
 interface LabelMetrics {
   readonly fontSize: number
@@ -32,7 +40,7 @@ const DEFAULT_METRICS: LabelMetrics = {
 const SHAPE_METRICS: Partial<Record<ShapeType, Partial<LabelMetrics>>> = {
   decision: { fontSize: 13, paddingX: 60, paddingY: 40, widthFactor: 0.78 },
   terminator: { paddingX: 52, paddingY: 20 },
-  connector: { fontSize: 12, paddingX: 32, paddingY: 32, widthFactor: 0.85 },
+  connector: { fontSize: 11, paddingX: 22, paddingY: 22, widthFactor: 0.85 },
   offpage_connector: { paddingY: 36 },
   card: { paddingX: 42 },
   data: { paddingX: 52 },
@@ -44,54 +52,98 @@ const SHAPE_METRICS: Partial<Record<ShapeType, Partial<LabelMetrics>>> = {
   internal_storage: { paddingY: 30 },
   direct_access: { paddingX: 38 },
   magnetic_disk: { paddingX: 28, paddingY: 30 },
+  for_loop: { paddingX: 52 },
+  while_loop: { paddingX: 52 },
+  do_while_loop: { paddingX: 52 },
 }
 
 function metricsFor(type: ShapeType): LabelMetrics {
   return { ...DEFAULT_METRICS, ...SHAPE_METRICS[type] }
 }
 
+function splitLabelLines(label: string): string[] {
+  return label.split(/\r?\n/)
+}
+
+function roundUpToStep(value: number, step: number): number {
+  return Math.ceil(value / step) * step
+}
+
 /**
  * Cuenta cuántas líneas ocupará una etiqueta al envolverse en un ancho máximo
- * de caracteres. Respeta palabras completas y parte únicamente las palabras
- * que por sí solas exceden el ancho disponible.
+ * de caracteres. Respeta saltos de línea explícitos, palabras completas y
+ * parte únicamente las palabras que por sí solas exceden el ancho disponible.
  */
 export function estimateWrappedLineCount(label: string, maxCharsPerLine: number): number {
-  const words = label.trim().split(/\s+/).filter((word) => word.length > 0)
-  if (words.length === 0) {
-    return 1
-  }
-
   const maxChars = Math.max(1, Math.floor(maxCharsPerLine))
-  let lines = 1
-  let lineLength = 0
+  let totalLines = 0
 
-  const placeWord = (wordLength: number): void => {
-    if (lineLength === 0) {
-      if (wordLength <= maxChars) {
-        lineLength = wordLength
+  for (const paragraph of splitLabelLines(label)) {
+    const words = paragraph.trim().split(/\s+/).filter((word) => word.length > 0)
+    if (words.length === 0) {
+      totalLines += 1
+      continue
+    }
+
+    let lines = 1
+    let lineLength = 0
+
+    const placeWord = (wordLength: number): void => {
+      if (lineLength === 0) {
+        if (wordLength <= maxChars) {
+          lineLength = wordLength
+          return
+        }
+        lines += Math.ceil(wordLength / maxChars) - 1
+        const remainder = wordLength % maxChars
+        lineLength = remainder === 0 ? maxChars : remainder
         return
       }
-      lines += Math.ceil(wordLength / maxChars) - 1
-      const remainder = wordLength % maxChars
-      lineLength = remainder === 0 ? maxChars : remainder
-      return
+
+      if (lineLength + 1 + wordLength <= maxChars) {
+        lineLength += 1 + wordLength
+        return
+      }
+
+      lines += 1
+      lineLength = 0
+      placeWord(wordLength)
     }
 
-    if (lineLength + 1 + wordLength <= maxChars) {
-      lineLength += 1 + wordLength
-      return
+    for (const word of words) {
+      placeWord(word.length)
     }
 
-    lines += 1
-    lineLength = 0
-    placeWord(wordLength)
+    totalLines += lines
   }
 
-  for (const word of words) {
-    placeWord(word.length)
+  return Math.max(1, totalLines)
+}
+
+/**
+ * Calcula un ancho cómodo para la etiqueta: parte del ancho por defecto de la
+ * figura y crece hasta un máximo razonable según la línea más larga, de modo
+ * que textos extensos se repartan mejor antes de aumentar el alto.
+ */
+export function computeNodeWidth(type: ShapeType, label: string): number {
+  const shape = getShapeDefinition(type)
+  const metrics = metricsFor(type)
+  const longestLine = splitLabelLines(label).reduce(
+    (longest, line) => Math.max(longest, line.length),
+    0,
+  )
+  if (longestLine === 0) {
+    return shape.defaultWidth
   }
 
-  return lines
+  const naturalContentWidth = longestLine * metrics.fontSize * CHAR_WIDTH_EM
+  const requiredWidth = metrics.paddingX + naturalContentWidth / metrics.widthFactor
+  const maxWidth = Math.max(
+    shape.defaultWidth,
+    roundUpToStep(shape.defaultWidth * MAX_WIDTH_FACTOR, WIDTH_STEP),
+  )
+  const roundedWidth = roundUpToStep(requiredWidth, WIDTH_STEP)
+  return Math.min(maxWidth, Math.max(shape.defaultWidth, roundedWidth))
 }
 
 /** Calcula el alto mínimo del nodo para mostrar su etiqueta sin recortes. */
@@ -108,18 +160,28 @@ export function computeNodeHeight(type: ShapeType, label: string, width: number)
   return Math.max(shape.defaultHeight, roundedHeight)
 }
 
+/** Calcula ancho y alto a partir del contenido actual de la etiqueta. */
+export function computeNodeSize(type: ShapeType, label: string): NodeSize {
+  const width = computeNodeWidth(type, label)
+  const height = computeNodeHeight(type, label, width)
+  return { width, height }
+}
+
 /**
- * Ajusta el alto de un nodo a su etiqueta actual, conservando el ancho y el
- * resto de propiedades. Si el alto ya coincide devuelve la misma referencia.
+ * Ajusta ancho y alto de un nodo a su etiqueta actual. Si el tamaño ya
+ * coincide devuelve la misma referencia.
  */
 export function fitNodeToLabel(node: DiagramNode): DiagramNode {
-  const height = computeNodeHeight(node.type, node.label, node.width)
-  return height === node.height ? node : { ...node, height }
+  const { width, height } = computeNodeSize(node.type, node.label)
+  return width === node.width && height === node.height
+    ? node
+    : { ...node, width, height }
 }
 
 /**
  * Normaliza los altos de un documento importado o restaurado: crece los nodos
- * cuyo texto no cabe, pero conserva los altos personalizados más holgados.
+ * cuyo texto no cabe y conserva los anchos personalizados y los altos más
+ * holgados.
  */
 export function fitDocumentNodesToLabels(document: DiagramDocument): DiagramDocument {
   let changed = false

@@ -7,7 +7,7 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
-import { sortNodesByOrder } from '../../domain/flowStructure.ts'
+import { isLoopControlType, sortNodesByOrder } from '../../domain/flowStructure.ts'
 import {
   SHAPE_CATEGORIES,
   getShapeDefinition,
@@ -18,7 +18,10 @@ import { getNodeStyle, getTheme } from '../../domain/themes.ts'
 import { useDiagramStore } from '../../store/diagramStore.ts'
 import { ShapeSvg } from '../Shapes/ShapeSvg.tsx'
 import { DecisionBranches } from './DecisionBranches.tsx'
+import { resolveStepLabelKeyAction, resizeLabelTextarea } from './labelEditing.ts'
+import { LoopBranches } from './LoopBranches.tsx'
 import { ShapePicker } from './ShapePicker.tsx'
+import { SwitchBranches } from './SwitchBranches.tsx'
 import '../../styles/sidebar.css'
 
 type MoveDirection = -1 | 1
@@ -27,6 +30,8 @@ type StepControl = 'up' | 'down'
 export function Sidebar() {
   const nodes = useDiagramStore((state) => state.document.nodes)
   const branches = useDiagramStore((state) => state.branches)
+  const loops = useDiagramStore((state) => state.loops)
+  const switches = useDiagramStore((state) => state.switches)
   const themeId = useDiagramStore((state) => state.document.meta.theme)
   const selectedNodeId = useDiagramStore((state) => state.selectedNodeId)
   const addStep = useDiagramStore((state) => state.addStep)
@@ -36,6 +41,12 @@ export function Sidebar() {
   const deleteStep = useDiagramStore((state) => state.deleteStep)
   const reorderSteps = useDiagramStore((state) => state.reorderSteps)
   const setDecisionBranch = useDiagramStore((state) => state.setDecisionBranch)
+  const setDecisionConnector = useDiagramStore((state) => state.setDecisionConnector)
+  const setLoopConnector = useDiagramStore((state) => state.setLoopConnector)
+  const setSwitchConnector = useDiagramStore((state) => state.setSwitchConnector)
+  const setSwitchOption = useDiagramStore((state) => state.setSwitchOption)
+  const addSwitchOption = useDiagramStore((state) => state.addSwitchOption)
+  const removeSwitchOption = useDiagramStore((state) => state.removeSwitchOption)
   const selectNode = useDiagramStore((state) => state.selectNode)
 
   const [pickerNodeId, setPickerNodeId] = useState<string | null>(null)
@@ -43,7 +54,7 @@ export function Sidebar() {
   const [composerType, setComposerType] = useState<ShapeType>('process')
 
   const cardRefs = useRef(new Map<string, HTMLElement>())
-  const labelInputRefs = useRef(new Map<string, HTMLInputElement>())
+  const labelInputRefs = useRef(new Map<string, HTMLTextAreaElement>())
   const shapeButtonRefs = useRef(new Map<string, HTMLButtonElement>())
   const controlRefs = useRef(new Map<string, HTMLButtonElement>())
   const composerFormRef = useRef<HTMLFormElement>(null)
@@ -83,6 +94,13 @@ export function Sidebar() {
     input.focus({ preventScroll: true })
     input.select()
   }, [selectedNodeId])
+
+  // Ajusta el alto de cada editor multilínea al contenido actual.
+  useEffect(() => {
+    for (const textarea of labelInputRefs.current.values()) {
+      resizeLabelTextarea(textarea)
+    }
+  }, [steps])
 
   // Tras reordenar, conserva el foco en el control o el editor que lo originó.
   useEffect(() => {
@@ -171,21 +189,35 @@ export function Sidebar() {
   }
 
   function handleLabelKeyDown(
-    event: ReactKeyboardEvent<HTMLInputElement>,
+    event: ReactKeyboardEvent<HTMLTextAreaElement>,
     nodeId: string,
   ) {
-    if (event.nativeEvent.isComposing) {
+    const action = resolveStepLabelKeyAction({
+      key: event.key,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      altKey: event.altKey,
+      isComposing: event.nativeEvent.isComposing,
+    })
+    if (action === 'insert-after') {
+      event.preventDefault()
+      const createdId = addStep({ afterNodeId: nodeId })
+      requestAnimationFrame(() => {
+        const next = labelInputRefs.current.get(createdId)
+        if (!next) {
+          return
+        }
+        resizeLabelTextarea(next)
+        next.focus({ preventScroll: true })
+        next.select()
+      })
       return
     }
-    if (event.key === 'Enter') {
+    if (action === 'move-up' || action === 'move-down') {
       event.preventDefault()
-      addStep({ afterNodeId: nodeId })
-      return
+      handleMove(nodeId, action === 'move-up' ? -1 : 1, false)
     }
-    if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-      event.preventDefault()
-      handleMove(nodeId, event.key === 'ArrowUp' ? -1 : 1, false)
-    }
+    // `newline`: se deja actuar al textarea para insertar el salto de línea.
   }
 
   function handleComposerSubmit(event: FormEvent<HTMLFormElement>) {
@@ -258,6 +290,8 @@ export function Sidebar() {
                       'step-card',
                       isSelected ? 'is-selected' : '',
                       node.type === 'decision' ? 'is-decision' : '',
+                      node.type === 'switch' ? 'is-switch' : '',
+                      isLoopControlType(node.type) ? 'is-loop' : '',
                     ]
                       .filter(Boolean)
                       .join(' ')}
@@ -274,24 +308,26 @@ export function Sidebar() {
                         <span className="visually-hidden">
                           Etiqueta del paso {stepNumber}
                         </span>
-                        <input
+                        <textarea
                           ref={(element) => {
                             if (element) {
                               labelInputRefs.current.set(node.id, element)
+                              resizeLabelTextarea(element)
                             } else {
                               labelInputRefs.current.delete(node.id)
                             }
                           }}
-                          type="text"
+                          rows={1}
                           className="form-control step-card__label"
                           value={node.label}
                           placeholder="Sin etiqueta"
                           autoComplete="off"
                           spellCheck={false}
-                          title="Enter crea el siguiente paso · Alt+↑/↓ reordena"
-                          onChange={(event) =>
+                          title="Enter inserta un salto de línea · Ctrl+Enter crea el siguiente paso · Alt+↑/↓ reordena"
+                          onChange={(event) => {
                             updateStepLabel(node.id, event.target.value)
-                          }
+                            resizeLabelTextarea(event.currentTarget)
+                          }}
                           onKeyDown={(event) => handleLabelKeyDown(event, node.id)}
                         />
                       </label>
@@ -320,6 +356,10 @@ export function Sidebar() {
                             type={node.type}
                             fill={nodeStyle.fill}
                             stroke={nodeStyle.stroke}
+                            optionCount={
+                              switches[node.id]?.options.length ??
+                              (node.type === 'switch' ? 3 : undefined)
+                            }
                           />
                         </span>
                         <i
@@ -414,6 +454,39 @@ export function Sidebar() {
                         onSelectBranch={(branch, targetNodeId) => {
                           setDecisionBranch(node.id, branch, targetNodeId)
                         }}
+                        onSelectConnector={(connectorNodeId) => {
+                          setDecisionConnector(node.id, connectorNodeId)
+                        }}
+                      />
+                    ) : node.type === 'switch' ? (
+                      <SwitchBranches
+                        nodeId={node.id}
+                        stepNumber={stepNumber}
+                        steps={steps}
+                        connection={switches[node.id]}
+                        onSelectConnector={(connectorNodeId) => {
+                          setSwitchConnector(node.id, connectorNodeId)
+                        }}
+                        onChangeOption={(optionIndex, patch) => {
+                          setSwitchOption(node.id, optionIndex, patch)
+                        }}
+                        onAddOption={() => {
+                          addSwitchOption(node.id)
+                        }}
+                        onRemoveOption={(optionIndex) => {
+                          removeSwitchOption(node.id, optionIndex)
+                        }}
+                      />
+                    ) : isLoopControlType(node.type) ? (
+                      <LoopBranches
+                        nodeId={node.id}
+                        nodeType={node.type}
+                        stepNumber={stepNumber}
+                        steps={steps}
+                        loop={loops[node.id]}
+                        onSelectConnector={(connectorNodeId) => {
+                          setLoopConnector(node.id, connectorNodeId)
+                        }}
                       />
                     ) : null}
 
@@ -483,7 +556,9 @@ export function Sidebar() {
           </button>
         </div>
         <p id="composer-hint" className="composer__hint">
-          Enter o Tab agregan el paso y dejan el cursor listo para el siguiente.
+          Enter o Tab agregan el paso y dejan el cursor listo para el siguiente. En
+          cada paso, Enter inserta un salto de línea y Ctrl+Enter crea el siguiente
+          debajo.
         </p>
       </form>
     </aside>

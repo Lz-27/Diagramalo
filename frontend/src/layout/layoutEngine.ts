@@ -85,6 +85,18 @@ export const LOOP_HANDLES: Readonly<
 }
 
 /**
+ * Puertos de retorno para las estructuras repetitivas (FOR / WHILE / DO WHILE):
+ * el conector y el control se enlazan por su lado izquierdo en TB (punta
+ * izquierda de la figura) y por su lado superior en LR.
+ */
+export const REPETITIVE_LOOP_HANDLES: Readonly<
+  Record<Direction, { readonly source: Handle; readonly target: Handle }>
+> = {
+  TB: { source: 'left', target: 'left' },
+  LR: { source: 'top', target: 'top' },
+}
+
+/**
  * Rotación de puertos al alternar la orientación del diagrama.
  * Es una involución: aplicarla dos veces devuelve el puerto original.
  */

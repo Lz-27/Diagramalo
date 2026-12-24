@@ -19,26 +19,13 @@ import {
 import { sortNodesByOrder } from '../../domain/flowStructure.ts'
 import { getNodeStyle, getTheme } from '../../domain/themes.ts'
 import { useDiagramStore } from '../../store/diagramStore.ts'
-import {
-  FlowchartEdge,
-  type FlowEdgeBranch,
-  type FlowchartFlowEdge,
-} from './FlowEdge.tsx'
+import { FlowchartEdge, type FlowchartFlowEdge } from './FlowEdge.tsx'
 import { FlowchartNode, type FlowchartFlowNode } from './FlowchartNode.tsx'
+import { resolveEdgeBranch } from './flowPresentation.ts'
 import '../../styles/canvas.css'
 
 const NODE_TYPES = { flowchart: FlowchartNode }
 const EDGE_TYPES = { flowchartEdge: FlowchartEdge }
-
-function getBranchKind(label: string): FlowEdgeBranch {
-  if (label === 'Sí') {
-    return 'yes'
-  }
-  if (label === 'No') {
-    return 'no'
-  }
-  return 'none'
-}
 
 function formatDuration(durationMs: number): string {
   if (durationMs < 10) {
@@ -53,6 +40,7 @@ function DiagramCanvasInner() {
   const layoutStatus = useDiagramStore((state) => state.layoutStatus)
   const layoutError = useDiagramStore((state) => state.layoutError)
   const selectedNodeId = useDiagramStore((state) => state.selectedNodeId)
+  const switches = useDiagramStore((state) => state.switches)
   const selectNode = useDiagramStore((state) => state.selectNode)
   const addStep = useDiagramStore((state) => state.addStep)
   const recalculateLayout = useDiagramStore((state) => state.recalculateLayout)
@@ -89,16 +77,21 @@ function DiagramCanvasInner() {
           order: node.order,
           isSelected: selectedNodeId === node.id,
           direction: diagram.meta.direction,
+          switchOptions:
+            node.type === 'switch'
+              ? switches[node.id]?.options.map((option) => option.label)
+              : undefined,
         },
       }
     })
-  }, [diagram, layout, selectedNodeId])
+  }, [diagram, layout, selectedNodeId, switches])
 
   const edges = useMemo<FlowchartFlowEdge[]>(() => {
     if (!layout) {
       return []
     }
     const routeById = new Map(layout.edgeRoutes.map((route) => [route.id, route]))
+    const nodeTypeById = new Map(diagram.nodes.map((node) => [node.id, node.type]))
     return diagram.edges.flatMap<FlowchartFlowEdge>((edge) => {
       const route = routeById.get(edge.id)
       if (!route) {
@@ -125,12 +118,12 @@ function DiagramCanvasInner() {
             points: route.points,
             labelPoint: route.labelPoint,
             label: route.label,
-            branch: getBranchKind(route.label),
+            branch: resolveEdgeBranch(route.label, nodeTypeById.get(edge.source)),
           },
         },
       ]
     })
-  }, [diagram.edges, layout, themeStroke])
+  }, [diagram.edges, diagram.nodes, layout, themeStroke])
 
   // Ajusta la vista cada vez que el layout se recalcula (agregar, editar, girar…).
   useEffect(() => {
@@ -212,10 +205,10 @@ function DiagramCanvasInner() {
             pannable
             zoomable
             nodeColor={(node) =>
-              (node.data as FlowchartFlowNode['data']).style.fill || '#DCE6F2'
+              (node.data as FlowchartFlowNode['data']).style.fill || '#E4EEFB'
             }
             nodeStrokeColor={(node) =>
-              (node.data as FlowchartFlowNode['data']).style.stroke || '#2F5597'
+              (node.data as FlowchartFlowNode['data']).style.stroke || '#1E4B8F'
             }
             maskColor="rgb(20 33 61 / 10%)"
             maskStrokeColor="var(--accent)"

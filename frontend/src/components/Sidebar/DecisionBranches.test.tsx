@@ -79,6 +79,37 @@ describe('DecisionBranches', () => {
     )
   }
 
+  it('muestra el conector de convergencia y las ramas convergen en él', () => {
+    const html = renderToStaticMarkup(
+      <DecisionBranches
+        nodeId="node_3"
+        stepNumber={3}
+        steps={[
+          ...STEPS,
+          {
+            ...STEPS[4],
+            id: 'node_6',
+            order: 5,
+            type: 'connector',
+            label: 'C',
+          },
+        ]}
+        branch={{ connector: 'node_6' }}
+        onSelectBranch={() => undefined}
+        onSelectConnector={() => undefined}
+      />,
+    )
+
+    expect(html).toContain('aria-label="Conector de convergencia del paso 3"')
+    expect(html).toContain('value="node_6"')
+    expect(html).toContain('Sin conector')
+    expect(html).toContain(
+      'Ambas ramas convergen en el conector; su salida inferior continúa el flujo.',
+    )
+    // La rama No usa el conector como destino por defecto.
+    expect(html).toMatch(/value="node_6"[^>]*selected=""[^>]*>/)
+  })
+
   it('muestra los dos selectores etiquetados y excluye el propio paso', () => {
     const html = render('node_3', 3, { no: 'node_2' })
 
@@ -88,13 +119,17 @@ describe('DecisionBranches', () => {
     expect(html).toContain('Paso 4 · Mostrar resultado (siguiente)')
     expect(html).not.toContain('Paso 3 · ¿Condición cumplida?')
     expect(html).toContain('value="node_2"')
-    expect(html).toContain('Los destinos anteriores se dibujan como bucles.')
+    expect(html).toContain(
+      'Agrega un conector (círculo) después de la decisión y elígelo como convergencia.',
+    )
   })
 
-  it('incluye la opción sin salida y el aviso cuando No está vacío', () => {
+  it('incluye la opción sin salida y el aviso cuando falta el conector', () => {
     const html = render('node_3', 3)
 
     expect(html).toContain('Sin salida')
-    expect(html).toContain('La rama No aún no tiene salida.')
+    expect(html).toContain(
+      'Agrega un conector (círculo) después de la decisión y elígelo como convergencia.',
+    )
   })
 })

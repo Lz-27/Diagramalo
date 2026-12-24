@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createDemoTemplate } from '../domain/demoTemplate.ts'
 import type { DiagramDocument } from '../domain/ir.ts'
 import { safeValidateDiagramDocument } from '../domain/ir.ts'
-import { computeNodeHeight } from '../domain/nodeSizing.ts'
+import { computeNodeHeight, computeNodeWidth } from '../domain/nodeSizing.ts'
 import { getShapeDefinition } from '../domain/shapeRegistry.ts'
 import { THEMES } from '../domain/themes.ts'
 import type { LayoutEngine, LayoutOptions, LayoutResult } from '../layout/layoutEngine.ts'
@@ -223,24 +223,26 @@ describe('createDiagramStore', () => {
     expect(store.getState().past).toHaveLength(1)
   })
 
-  it('auto-ajusta el alto al crear o editar pasos con etiquetas largas', () => {
+  it('auto-ajusta ancho y alto al crear o editar pasos con etiquetas largas', () => {
     const { store } = createTestStore()
     const longLabel =
       'Validar la documentación completa de la solicitud y registrar todas las observaciones necesarias antes de continuar'
 
     const id = store.getState().addStep({ label: longLabel })
     const added = store.getState().document.nodes.find((node) => node.id === id)!
-    expect(added.width).toBe(getShapeDefinition('process').defaultWidth)
+    expect(added.width).toBe(computeNodeWidth('process', longLabel))
+    expect(added.width).toBeGreaterThan(getShapeDefinition('process').defaultWidth)
     expect(added.height).toBe(computeNodeHeight('process', longLabel, added.width))
     expect(added.height).toBeGreaterThan(getShapeDefinition('process').defaultHeight)
 
     store.getState().updateStepLabel(id, 'Etiqueta corta')
     const shortened = store.getState().document.nodes.find((node) => node.id === id)!
-    expect(shortened.width).toBe(added.width)
+    expect(shortened.width).toBe(getShapeDefinition('process').defaultWidth)
     expect(shortened.height).toBe(getShapeDefinition('process').defaultHeight)
 
     store.getState().updateStepLabel(id, longLabel)
     const regrown = store.getState().document.nodes.find((node) => node.id === id)!
+    expect(regrown.width).toBe(added.width)
     expect(regrown.height).toBe(added.height)
     expectValidDocument(store.getState().document)
   })
@@ -279,10 +281,8 @@ describe('createDiagramStore', () => {
     let state = store.getState()
     let node2 = state.document.nodes.find((node) => node.id === 'node_2')!
     expect(node2.type).toBe('decision')
-    expect(node2.width).toBe(decisionShape.defaultWidth)
-    expect(node2.height).toBe(
-      computeNodeHeight('decision', node2.label, decisionShape.defaultWidth),
-    )
+    expect(node2.width).toBe(computeNodeWidth('decision', node2.label))
+    expect(node2.height).toBe(computeNodeHeight('decision', node2.label, node2.width))
     expect(node2.height).toBeGreaterThanOrEqual(decisionShape.defaultHeight)
     expect(node2.style).toEqual(THEMES['corporate-blue'].node)
     // Al convertirse en decisión, su arista de avance pasa a ser la rama Sí.
@@ -297,7 +297,7 @@ describe('createDiagramStore', () => {
     node2 = state.document.nodes.find((node) => node.id === 'node_2')!
     const node3 = state.document.nodes.find((node) => node.id === 'node_3')!
     expect(node3.type).toBe('alternate_process')
-    expect(node3.width).toBe(getShapeDefinition('alternate_process').defaultWidth)
+    expect(node3.width).toBe(computeNodeWidth('alternate_process', node3.label))
     expect(node3.style).toEqual(THEMES['corporate-blue'].node)
     // La decisión node_3 perdió sus ramas: ya no hay bucle No ni etiqueta Sí.
     expect(state.branches.node_3).toBeUndefined()
@@ -338,16 +338,16 @@ describe('createDiagramStore', () => {
       ['node_5', 5],
     ])
     const copy = state.document.nodes.find((node) => node.id === 'node_6')!
+    const copyLabel = `${source.label} (copia)`
     expect(copy).toMatchObject({
       type: source.type,
-      label: `${source.label} (copia)`,
-      width: source.width,
+      label: copyLabel,
+      width: computeNodeWidth('process', copyLabel),
       style: source.style,
     })
-    expect(copy.height).toBe(
-      computeNodeHeight('process', `${source.label} (copia)`, source.width),
-    )
-    expect(copy.height).toBeGreaterThan(source.height)
+    expect(copy.height).toBe(computeNodeHeight('process', copyLabel, copy.width))
+    expect(copy.width).toBeGreaterThan(source.width)
+    expect(copy.height).toBeGreaterThanOrEqual(source.height)
     const edges = new Map(state.document.edges.map((edge) => [edge.id, edge]))
     expect(edges.get('edge_2_6')).toMatchObject({ source: 'node_2', target: 'node_6', label: '' })
     expect(edges.get('edge_6_3')).toMatchObject({ source: 'node_6', target: 'node_3', label: '' })

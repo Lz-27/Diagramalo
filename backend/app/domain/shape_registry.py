@@ -1,7 +1,9 @@
-"""Catálogo maestro de las 28 figuras estándar (ISO / OOXML / Dia).
+"""Catálogo maestro de las 32 figuras: 28 estándar (ISO / OOXML / Dia), las
+3 estructuras repetitivas (PARA, MIENTRAS y HACER MIENTRAS) y la estructura
+condicional múltiple SEGÚN (SWITCH).
 
 Este registro es el espejo en Python de ``frontend/src/domain/shapeRegistry.ts``.
-Ambos deben mantener exactamente los mismos 28 identificadores (``type``).
+Ambos deben mantener exactamente los mismos 32 identificadores (``type``).
 """
 
 from __future__ import annotations
@@ -25,11 +27,13 @@ class ShapeDefinition:
 
 SHAPE_CATEGORIES: tuple[str, ...] = (
     "Básicas",
+    "Condicionales",
     "Procesos",
     "Datos",
     "Documentos",
     "E/S y Manual",
     "Conectores y Lógica",
+    "Ciclos",
 )
 
 SHAPE_DEFINITIONS: tuple[ShapeDefinition, ...] = (
@@ -56,8 +60,11 @@ SHAPE_DEFINITIONS: tuple[ShapeDefinition, ...] = (
     ShapeDefinition(
         type="decision",
         name_es="Decisión",
-        category="Básicas",
-        description="Rombo de bifurcación condicional con salidas Sí / No.",
+        category="Condicionales",
+        description=(
+            "Rombo de bifurcación condicional con salidas Sí / No que convergen "
+            "en un conector."
+        ),
         default_width=180,
         default_height=96,
         ooxml_preset="flowChartDecision",
@@ -157,9 +164,9 @@ SHAPE_DEFINITIONS: tuple[ShapeDefinition, ...] = (
         type="connector",
         name_es="Conector",
         category="Conectores y Lógica",
-        description="Conector circular para enlazar secciones del diagrama.",
-        default_width=96,
-        default_height=96,
+        description="Conector circular compacto para enlazar secciones del diagrama.",
+        default_width=52,
+        default_height=52,
         ooxml_preset="flowChartConnector",
         dia_type="Flowchart - Ellipse",
     ),
@@ -312,6 +319,59 @@ SHAPE_DEFINITIONS: tuple[ShapeDefinition, ...] = (
         default_height=72,
         ooxml_preset="flowChartDisplay",
         dia_type="Flowchart - Display",
+    ),
+    ShapeDefinition(
+        type="for_loop",
+        name_es="PARA (FOR)",
+        category="Ciclos",
+        description=(
+            "Ciclo controlado por contador: Variable = Valor Inicial, Valor Final, "
+            "Operador (hexágono alargado)."
+        ),
+        default_width=200,
+        default_height=72,
+        ooxml_preset="flowChartPreparation",
+        dia_type="Flowchart - Preparation",
+    ),
+    ShapeDefinition(
+        type="while_loop",
+        name_es="MIENTRAS (WHILE)",
+        category="Ciclos",
+        description=(
+            "Ciclo con condición al inicio: repite el cuerpo mientras la condición "
+            "sea verdadera (pentágono invertido)."
+        ),
+        default_width=180,
+        default_height=80,
+        ooxml_preset="flowChartDisplay",
+        dia_type="Flowchart - Display",
+    ),
+    ShapeDefinition(
+        type="do_while_loop",
+        name_es="HACER MIENTRAS (DO WHILE)",
+        category="Ciclos",
+        description=(
+            "Ciclo con condición al final: ejecuta el cuerpo al menos una vez y "
+            "repite mientras la condición sea verdadera (pentágono invertido)."
+        ),
+        default_width=180,
+        default_height=80,
+        ooxml_preset="flowChartDisplay",
+        dia_type="Flowchart - Display",
+    ),
+    ShapeDefinition(
+        type="switch",
+        name_es="SEGÚN (SWITCH)",
+        category="Condicionales",
+        description=(
+            "Condicional múltiple: triángulo superior con la expresión selector y "
+            "fila de casillas adyacentes para cada opción; todas las ramas "
+            "convergen en un conector."
+        ),
+        default_width=280,
+        default_height=140,
+        ooxml_preset="flowChartExtract",
+        dia_type="Flowchart - Extract",
     ),
 )
 

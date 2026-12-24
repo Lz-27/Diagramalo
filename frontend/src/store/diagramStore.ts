@@ -2,7 +2,9 @@ import { create } from 'zustand'
 import type { StoreApi, UseBoundStore } from 'zustand'
 import { createDemoTemplate } from '../domain/demoTemplate.ts'
 import {
+  defaultSwitchOptions,
   extractFlowStructure,
+  isLoopControlType,
   normalizeDocumentOrders,
   rebuildDocumentEdges,
   sortNodesByOrder,
@@ -10,6 +12,11 @@ import {
   type BranchLabel,
   type DecisionBranchMap,
   type DecisionBranches,
+  type LoopConnection,
+  type LoopConnectionMap,
+  type SwitchConnection,
+  type SwitchConnectionMap,
+  type SwitchOption,
 } from '../domain/flowStructure.ts'
 import type {
   DiagramDocument,
@@ -67,9 +74,16 @@ export interface ImportResult {
   errors: string[]
 }
 
+export interface SwitchOptionPatch {
+  readonly label?: string
+  readonly target?: string | null
+}
+
 export interface DiagramStoreState {
   document: DiagramDocument
   branches: DecisionBranchMap
+  loops: LoopConnectionMap
+  switches: SwitchConnectionMap
   extraEdges: readonly DiagramEdge[]
   layout: LayoutResult | null
   layoutStatus: LayoutStatus
@@ -89,6 +103,12 @@ export interface DiagramStoreState {
     branchLabel: BranchLabel,
     targetNodeId: string | null,
   ): boolean
+  setDecisionConnector(nodeId: string, connectorNodeId: string | null): boolean
+  setLoopConnector(nodeId: string, connectorNodeId: string | null): boolean
+  setSwitchConnector(nodeId: string, connectorNodeId: string | null): boolean
+  setSwitchOption(nodeId: string, optionIndex: number, patch: SwitchOptionPatch): boolean
+  addSwitchOption(nodeId: string): boolean
+  removeSwitchOption(nodeId: string, optionIndex: number): boolean
   setDirection(direction: Direction): void
   setTheme(themeId: ThemeId | string): boolean
   setTitle(title: string): void
@@ -104,7 +124,10 @@ export interface DiagramStoreState {
 export type DiagramStore = UseBoundStore<StoreApi<DiagramStoreState>>
 
 type CommitOverrides = Partial<
-  Pick<DiagramStoreState, 'branches' | 'extraEdges' | 'selectedNodeId'>
+  Pick<
+    DiagramStoreState,
+    'branches' | 'loops' | 'switches' | 'extraEdges' | 'selectedNodeId'
+  >
 >
 
 function resolveDefaultStorage(): StorageLike | null {
@@ -130,6 +153,162 @@ function withoutKey<T>(record: Readonly<Record<string, T>>, key: string): Record
     }
   }
   return copy
+}
+
+/** Descarta la configuración de un control repetitivo y las referencias a un conector eliminado. */
+function withoutLoopNode(loops: LoopConnectionMap, nodeId: string): LoopConnectionMap {
+  const next: Record<string, LoopConnection> = {}
+  let changed = false
+  for (const [loopId, entry] of Object.entries(loops)) {
+    if (loopId === nodeId || entry.connector === nodeId) {
+      changed = true
+      continue
+    }
+    next[loopId] = entry
+  }
+  return changed ? next : loops
+}
+
+function withoutLoopKey(loops: LoopConnectionMap, nodeId: string): LoopConnectionMap {
+  return loops[nodeId] ? withoutKey(loops, nodeId) : loops
+}
+
+function withoutConnectorReferences(
+  loops: LoopConnectionMap,
+  nodeId: string,
+): LoopConnectionMap {
+  let changed = false
+  const next: Record<string, LoopConnection> = {}
+  for (const [loopId, entry] of Object.entries(loops)) {
+    if (entry.connector === nodeId) {
+      changed = true
+      continue
+    }
+    next[loopId] = entry
+  }
+  return changed ? next : loops
+}
+
+function withoutBranchKey(
+  branches: DecisionBranchMap,
+  nodeId: string,
+): DecisionBranchMap {
+  return branches[nodeId] ? withoutKey(branches, nodeId) : branches
+}
+
+/** Elimina las referencias a un nodo en ramas, destinos y conectores de decisión. */
+function withoutBranchNode(
+  branches: DecisionBranchMap,
+  nodeId: string,
+): DecisionBranchMap {
+  let changed = false
+  const next: Record<string, DecisionBranches> = {}
+  for (const [sourceId, entry] of Object.entries(branches)) {
+    if (sourceId === nodeId) {
+      changed = true
+      continue
+    }
+    const yes = entry.yes === nodeId ? undefined : entry.yes
+    const no = entry.no === nodeId ? undefined : entry.no
+    const connector = entry.connector === nodeId ? undefined : entry.connector
+    if (yes !== entry.yes || no !== entry.no || connector !== entry.connector) {
+      changed = true
+    }
+    if (yes === undefined && no === undefined && connector === undefined) {
+      if (entry.yes !== undefined || entry.no !== undefined || entry.connector !== undefined) {
+        changed = true
+      }
+      continue
+    }
+    if (yes === entry.yes && no === entry.no && connector === entry.connector) {
+      next[sourceId] = entry
+    } else {
+      next[sourceId] = {
+        ...(yes !== undefined ? { yes } : {}),
+        ...(no !== undefined ? { no } : {}),
+        ...(connector !== undefined ? { connector } : {}),
+      }
+    }
+  }
+  return changed ? next : branches
+}
+
+function withoutBranchConnectorReferences(
+  branches: DecisionBranchMap,
+  nodeId: string,
+): DecisionBranchMap {
+  let changed = false
+  const next: Record<string, DecisionBranches> = {}
+  for (const [sourceId, entry] of Object.entries(branches)) {
+    if (entry.connector !== nodeId) {
+      next[sourceId] = entry
+      continue
+    }
+    changed = true
+    if (entry.yes !== undefined || entry.no !== undefined) {
+      next[sourceId] = {
+        ...(entry.yes !== undefined ? { yes: entry.yes } : {}),
+        ...(entry.no !== undefined ? { no: entry.no } : {}),
+      }
+    }
+  }
+  return changed ? next : branches
+}
+
+function withoutSwitchKey(
+  switches: SwitchConnectionMap,
+  nodeId: string,
+): SwitchConnectionMap {
+  return switches[nodeId] ? withoutKey(switches, nodeId) : switches
+}
+
+/** Elimina un nodo de las opciones y conectores de cada estructura SEGÚN. */
+function withoutSwitchNode(
+  switches: SwitchConnectionMap,
+  nodeId: string,
+): SwitchConnectionMap {
+  let changed = false
+  const next: Record<string, SwitchConnection> = {}
+  for (const [sourceId, entry] of Object.entries(switches)) {
+    if (sourceId === nodeId) {
+      changed = true
+      continue
+    }
+    const options = entry.options.map((option) =>
+      option.target === nodeId ? { label: option.label } : option,
+    )
+    const optionsChanged = options.some((option, index) => option !== entry.options[index])
+    const connector = entry.connector === nodeId ? undefined : entry.connector
+    if (optionsChanged || connector !== entry.connector) {
+      changed = true
+    }
+    if (optionsChanged || connector !== entry.connector) {
+      next[sourceId] = {
+        options,
+        ...(connector !== undefined ? { connector } : {}),
+      }
+    } else {
+      next[sourceId] = entry
+    }
+  }
+  return changed ? next : switches
+}
+
+function withoutSwitchConnectorReferences(
+  switches: SwitchConnectionMap,
+  nodeId: string,
+): SwitchConnectionMap {
+  let changed = false
+  const next: Record<string, SwitchConnection> = {}
+  for (const [sourceId, entry] of Object.entries(switches)) {
+    if (entry.connector !== nodeId) {
+      next[sourceId] = entry
+      continue
+    }
+    changed = true
+    next[sourceId] = { options: entry.options }
+  }
+  return changed ? next : switches
 }
 
 function nextNodeId(nodes: readonly DiagramNode[]): string {
@@ -203,6 +382,8 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
       set({
         document: nextDocument,
         branches: overrides.branches ?? previous.branches,
+        loops: overrides.loops ?? previous.loops,
+        switches: overrides.switches ?? previous.switches,
         extraEdges: overrides.extraEdges ?? previous.extraEdges,
         selectedNodeId:
           overrides.selectedNodeId === undefined
@@ -222,6 +403,8 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
     return {
       document: initialDocument,
       branches: initialStructure.branches,
+      loops: initialStructure.loops ?? {},
+      switches: initialStructure.switches ?? {},
       extraEdges: initialStructure.extraEdges,
       layout: null,
       layoutStatus: 'idle',
@@ -258,7 +441,15 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
 
         const label =
           input.label ??
-          (type === 'decision' ? '¿Condición?' : nextStepLabel(state.document.nodes))
+          (type === 'decision'
+            ? '¿Condición?'
+            : type === 'switch'
+              ? 'Opción =='
+              : type === 'for_loop'
+                ? 'Item = Valor_Inicial, Valor_Final, ++'
+                : type === 'while_loop' || type === 'do_while_loop'
+                  ? 'Condición'
+                  : nextStepLabel(state.document.nodes))
         const node = fitNodeToLabel({
           id,
           order: insertAt,
@@ -275,12 +466,24 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           node,
           ...ordered.slice(insertAt),
         ])
+        const switches =
+          type === 'switch'
+            ? {
+                ...state.switches,
+                [id]: state.switches[id] ?? { options: defaultSwitchOptions() },
+              }
+            : state.switches
         const nextDocument = rebuildDocumentEdges(
           { ...state.document, nodes },
-          { branches: state.branches, extraEdges: state.extraEdges },
+          {
+            branches: state.branches,
+            loops: state.loops,
+            switches,
+            extraEdges: state.extraEdges,
+          },
         )
 
-        commit(nextDocument, { selectedNodeId: id })
+        commit(nextDocument, { switches, selectedNodeId: id })
         scheduleLayout()
         return id
       },
@@ -299,7 +502,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           ),
         }
         commit(nextDocument)
-        if (resized.height !== node.height) {
+        if (resized.height !== node.height || resized.width !== node.width) {
           scheduleLayout()
         }
       },
@@ -324,17 +527,35 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
             : candidate,
         )
 
-        // Si el nodo deja de ser una decisión, sus ramas Sí/No dejan de aplicar.
-        const branches =
-          type !== 'decision' && state.branches[nodeId]
-            ? withoutKey(state.branches, nodeId)
-            : state.branches
+        // Si el nodo deja de ser una decisión o un SEGÚN, su configuración deja
+        // de aplicar; si pasa a serlo, hereda la estructura por defecto.
+        let branches =
+          type === 'decision'
+            ? state.branches
+            : withoutBranchKey(state.branches, nodeId)
+        let switches =
+          type === 'switch'
+            ? {
+                ...state.switches,
+                [nodeId]: state.switches[nodeId] ?? { options: defaultSwitchOptions() },
+              }
+            : withoutSwitchKey(state.switches, nodeId)
+        // Los controles repetitivos solo conservan su conector si siguen siendo
+        // un ciclo; un conector convertido en otra figura libera sus ciclos.
+        let loops = isLoopControlType(type)
+          ? state.loops
+          : withoutLoopKey(state.loops, nodeId)
+        if (type !== 'connector') {
+          loops = withoutConnectorReferences(loops, nodeId)
+          branches = withoutBranchConnectorReferences(branches, nodeId)
+          switches = withoutSwitchConnectorReferences(switches, nodeId)
+        }
         const nextDocument = rebuildDocumentEdges(
           { ...state.document, nodes },
-          { branches, extraEdges: state.extraEdges },
+          { branches, loops, switches, extraEdges: state.extraEdges },
         )
 
-        commit(nextDocument, { branches })
+        commit(nextDocument, { branches, loops, switches })
         scheduleLayout()
       },
 
@@ -366,13 +587,34 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           source.type === 'decision' && sourceBranches
             ? { ...state.branches, [id]: { ...sourceBranches } }
             : state.branches
+        // La copia de un ciclo conserva su conector asociado si existía.
+        const sourceLoop = state.loops[nodeId]
+        const loops =
+          isLoopControlType(source.type) && sourceLoop
+            ? { ...state.loops, [id]: { ...sourceLoop } }
+            : state.loops
+
+        // La copia de un SEGÚN conserva sus opciones y conector asociado.
+        const sourceSwitch = state.switches[nodeId]
+        const switches =
+          source.type === 'switch'
+            ? {
+                ...state.switches,
+                [id]: sourceSwitch
+                  ? {
+                      ...sourceSwitch,
+                      options: sourceSwitch.options.map((option) => ({ ...option })),
+                    }
+                  : { options: defaultSwitchOptions() },
+              }
+            : state.switches
 
         const nextDocument = rebuildDocumentEdges(
           { ...state.document, nodes },
-          { branches, extraEdges: state.extraEdges },
+          { branches, loops, switches, extraEdges: state.extraEdges },
         )
 
-        commit(nextDocument, { branches, selectedNodeId: id })
+        commit(nextDocument, { branches, loops, switches, selectedNodeId: id })
         scheduleLayout()
         return id
       },
@@ -387,28 +629,23 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         const remaining = withNormalizedOrders(
           ordered.filter((node) => node.id !== nodeId),
         )
-        const nextBranches: Record<string, DecisionBranches> = {}
-        for (const [sourceId, entry] of Object.entries(state.branches)) {
-          if (sourceId === nodeId) {
-            continue
-          }
-          const yes = entry.yes === nodeId ? undefined : entry.yes
-          const no = entry.no === nodeId ? undefined : entry.no
-          if (yes !== undefined || no !== undefined) {
-            nextBranches[sourceId] = {
-              ...(yes !== undefined ? { yes } : {}),
-              ...(no !== undefined ? { no } : {}),
-            }
-          }
-        }
-
+        const nextBranches = withoutBranchNode(state.branches, nodeId)
+        const nextLoops = withoutLoopNode(state.loops, nodeId)
+        const nextSwitches = withoutSwitchNode(state.switches, nodeId)
         const nextDocument = rebuildDocumentEdges(
           { ...state.document, nodes: remaining },
-          { branches: nextBranches, extraEdges: state.extraEdges },
+          {
+            branches: nextBranches,
+            loops: nextLoops,
+            switches: nextSwitches,
+            extraEdges: state.extraEdges,
+          },
         )
 
         commit(nextDocument, {
           branches: nextBranches,
+          loops: nextLoops,
+          switches: nextSwitches,
           selectedNodeId: state.selectedNodeId === nodeId ? null : state.selectedNodeId,
         })
         scheduleLayout()
@@ -437,7 +674,12 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         }))
         const nextDocument = rebuildDocumentEdges(
           { ...state.document, nodes },
-          { branches: state.branches, extraEdges: state.extraEdges },
+          {
+            branches: state.branches,
+            loops: state.loops,
+            switches: state.switches,
+            extraEdges: state.extraEdges,
+          },
         )
 
         commit(nextDocument)
@@ -475,7 +717,9 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           return true
         }
 
-        const nextEntry: { yes?: string; no?: string } = { ...currentEntry }
+        const nextEntry: { yes?: string; no?: string; connector?: string } = {
+          ...currentEntry,
+        }
         if (branchLabel === 'Sí') {
           if (targetNodeId === null || targetNodeId === nextNodeId) {
             delete nextEntry.yes
@@ -489,7 +733,11 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         }
 
         const nextBranches: Record<string, DecisionBranches> = { ...state.branches }
-        if (nextEntry.yes === undefined && nextEntry.no === undefined) {
+        if (
+          nextEntry.yes === undefined &&
+          nextEntry.no === undefined &&
+          nextEntry.connector === undefined
+        ) {
           delete nextBranches[nodeId]
         } else {
           nextBranches[nodeId] = nextEntry
@@ -497,10 +745,302 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
 
         const nextDocument = rebuildDocumentEdges(state.document, {
           branches: nextBranches,
+          loops: state.loops,
+          switches: state.switches,
           extraEdges: state.extraEdges,
         })
 
         commit(nextDocument, { branches: nextBranches })
+        scheduleLayout()
+        return true
+      },
+
+      setDecisionConnector: (nodeId, connectorNodeId) => {
+        const state = get()
+        const ordered = sortNodesByOrder(state.document.nodes)
+        const node = ordered.find((candidate) => candidate.id === nodeId)
+        if (!node || node.type !== 'decision') {
+          return false
+        }
+        if (connectorNodeId !== null) {
+          if (connectorNodeId === nodeId) {
+            return false
+          }
+          const connector = ordered.find((candidate) => candidate.id === connectorNodeId)
+          if (!connector || connector.type !== 'connector') {
+            return false
+          }
+        }
+
+        const currentEntry = state.branches[nodeId] ?? {}
+        const currentConnector = currentEntry.connector ?? null
+        if (currentConnector === connectorNodeId) {
+          return true
+        }
+
+        const nextEntry: { yes?: string; no?: string; connector?: string } = {
+          ...currentEntry,
+        }
+        if (connectorNodeId === null) {
+          delete nextEntry.connector
+        } else {
+          nextEntry.connector = connectorNodeId
+        }
+
+        const nextBranches: Record<string, DecisionBranches> = { ...state.branches }
+        if (
+          nextEntry.yes === undefined &&
+          nextEntry.no === undefined &&
+          nextEntry.connector === undefined
+        ) {
+          delete nextBranches[nodeId]
+        } else {
+          nextBranches[nodeId] = nextEntry
+        }
+
+        const nextDocument = rebuildDocumentEdges(state.document, {
+          branches: nextBranches,
+          loops: state.loops,
+          switches: state.switches,
+          extraEdges: state.extraEdges,
+        })
+
+        commit(nextDocument, { branches: nextBranches })
+        scheduleLayout()
+        return true
+      },
+
+      setLoopConnector: (nodeId, connectorNodeId) => {
+        const state = get()
+        const ordered = sortNodesByOrder(state.document.nodes)
+        const node = ordered.find((candidate) => candidate.id === nodeId)
+        if (!node || !isLoopControlType(node.type)) {
+          return false
+        }
+        if (connectorNodeId !== null) {
+          if (connectorNodeId === nodeId) {
+            return false
+          }
+          const connector = ordered.find((candidate) => candidate.id === connectorNodeId)
+          if (!connector || connector.type !== 'connector') {
+            return false
+          }
+        }
+
+        const currentConnector = state.loops[nodeId]?.connector ?? null
+        if (currentConnector === connectorNodeId) {
+          return true
+        }
+
+        const nextLoops: Record<string, LoopConnection> = { ...state.loops }
+        if (connectorNodeId === null) {
+          delete nextLoops[nodeId]
+        } else {
+          nextLoops[nodeId] = { connector: connectorNodeId }
+        }
+
+        const nextDocument = rebuildDocumentEdges(state.document, {
+          branches: state.branches,
+          loops: nextLoops,
+          switches: state.switches,
+          extraEdges: state.extraEdges,
+        })
+
+        commit(nextDocument, { loops: nextLoops })
+        scheduleLayout()
+        return true
+      },
+
+      setSwitchConnector: (nodeId, connectorNodeId) => {
+        const state = get()
+        const ordered = sortNodesByOrder(state.document.nodes)
+        const node = ordered.find((candidate) => candidate.id === nodeId)
+        if (!node || node.type !== 'switch') {
+          return false
+        }
+        if (connectorNodeId !== null) {
+          if (connectorNodeId === nodeId) {
+            return false
+          }
+          const connector = ordered.find((candidate) => candidate.id === connectorNodeId)
+          if (!connector || connector.type !== 'connector') {
+            return false
+          }
+        }
+
+        const currentEntry: SwitchConnection = state.switches[nodeId] ?? {
+          options: defaultSwitchOptions(),
+        }
+        const currentConnector = currentEntry.connector ?? null
+        if (currentConnector === connectorNodeId) {
+          return true
+        }
+
+        const nextSwitches: Record<string, SwitchConnection> = { ...state.switches }
+        if (connectorNodeId === null && currentEntry.options.length === 0) {
+          delete nextSwitches[nodeId]
+        } else if (connectorNodeId === null) {
+          nextSwitches[nodeId] = { options: currentEntry.options }
+        } else {
+          nextSwitches[nodeId] = {
+            options: currentEntry.options,
+            connector: connectorNodeId,
+          }
+        }
+
+        const nextDocument = rebuildDocumentEdges(state.document, {
+          branches: state.branches,
+          loops: state.loops,
+          switches: nextSwitches,
+          extraEdges: state.extraEdges,
+        })
+
+        commit(nextDocument, { switches: nextSwitches })
+        scheduleLayout()
+        return true
+      },
+
+      setSwitchOption: (nodeId, optionIndex, patch) => {
+        const state = get()
+        const ordered = sortNodesByOrder(state.document.nodes)
+        const node = ordered.find((candidate) => candidate.id === nodeId)
+        if (!node || node.type !== 'switch') {
+          return false
+        }
+        const currentEntry: SwitchConnection = state.switches[nodeId] ?? {
+          options: defaultSwitchOptions(),
+        }
+        const currentOption = currentEntry.options[optionIndex]
+        if (!Number.isInteger(optionIndex) || !currentOption) {
+          return false
+        }
+
+        let nextTarget = currentOption.target
+        if ('target' in patch) {
+          const target = patch.target
+          if (target === null || target === undefined || target === '') {
+            nextTarget = undefined
+          } else {
+            if (target === nodeId) {
+              return false
+            }
+            if (!ordered.some((candidate) => candidate.id === target)) {
+              return false
+            }
+            nextTarget = target
+          }
+        }
+        // Conserva el texto tal cual se escribe para permitir espacios al editar;
+        // las aristas y la vista normalizan vacíos y extremos al dibujar.
+        const nextLabel =
+          patch.label !== undefined ? patch.label : currentOption.label
+        if (
+          nextTarget === currentOption.target &&
+          nextLabel === currentOption.label
+        ) {
+          return true
+        }
+
+        const nextOption: SwitchOption = {
+          label: nextLabel,
+          ...(nextTarget !== undefined ? { target: nextTarget } : {}),
+        }
+        const options = currentEntry.options.map((option, index) =>
+          index === optionIndex ? nextOption : option,
+        )
+        const nextSwitches: Record<string, SwitchConnection> = {
+          ...state.switches,
+          [nodeId]: {
+            ...(currentEntry.connector !== undefined
+              ? { connector: currentEntry.connector }
+              : {}),
+            options,
+          },
+        }
+
+        const nextDocument = rebuildDocumentEdges(state.document, {
+          branches: state.branches,
+          loops: state.loops,
+          switches: nextSwitches,
+          extraEdges: state.extraEdges,
+        })
+
+        commit(nextDocument, { switches: nextSwitches })
+        scheduleLayout()
+        return true
+      },
+
+      addSwitchOption: (nodeId) => {
+        const state = get()
+        const ordered = sortNodesByOrder(state.document.nodes)
+        const node = ordered.find((candidate) => candidate.id === nodeId)
+        if (!node || node.type !== 'switch') {
+          return false
+        }
+        const currentEntry: SwitchConnection = state.switches[nodeId] ?? {
+          options: defaultSwitchOptions(),
+        }
+        const options: SwitchOption[] = [
+          ...currentEntry.options,
+          { label: `Opción ${currentEntry.options.length + 1}` },
+        ]
+        const nextSwitches: Record<string, SwitchConnection> = {
+          ...state.switches,
+          [nodeId]: {
+            ...(currentEntry.connector !== undefined
+              ? { connector: currentEntry.connector }
+              : {}),
+            options,
+          },
+        }
+        const nextDocument = rebuildDocumentEdges(state.document, {
+          branches: state.branches,
+          loops: state.loops,
+          switches: nextSwitches,
+          extraEdges: state.extraEdges,
+        })
+
+        commit(nextDocument, { switches: nextSwitches })
+        scheduleLayout()
+        return true
+      },
+
+      removeSwitchOption: (nodeId, optionIndex) => {
+        const state = get()
+        const ordered = sortNodesByOrder(state.document.nodes)
+        const node = ordered.find((candidate) => candidate.id === nodeId)
+        if (!node || node.type !== 'switch') {
+          return false
+        }
+        const currentEntry: SwitchConnection = state.switches[nodeId] ?? {
+          options: defaultSwitchOptions(),
+        }
+        if (
+          !Number.isInteger(optionIndex) ||
+          optionIndex < 0 ||
+          optionIndex >= currentEntry.options.length ||
+          currentEntry.options.length <= 1
+        ) {
+          return false
+        }
+        const options = currentEntry.options.filter((_, index) => index !== optionIndex)
+        const nextSwitches: Record<string, SwitchConnection> = {
+          ...state.switches,
+          [nodeId]: {
+            ...(currentEntry.connector !== undefined
+              ? { connector: currentEntry.connector }
+              : {}),
+            options,
+          },
+        }
+        const nextDocument = rebuildDocumentEdges(state.document, {
+          branches: state.branches,
+          loops: state.loops,
+          switches: nextSwitches,
+          extraEdges: state.extraEdges,
+        })
+
+        commit(nextDocument, { switches: nextSwitches })
         scheduleLayout()
         return true
       },
@@ -515,7 +1055,12 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         }
         const nextDocument = rebuildDocumentEdges(
           state.document,
-          { branches: state.branches, extraEdges: state.extraEdges },
+          {
+            branches: state.branches,
+            loops: state.loops,
+            switches: state.switches,
+            extraEdges: state.extraEdges,
+          },
           direction,
         )
         commit(nextDocument)
@@ -559,6 +1104,8 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         const structure = extractFlowStructure(document)
         commit(document, {
           branches: structure.branches,
+          loops: structure.loops ?? {},
+          switches: structure.switches ?? {},
           extraEdges: structure.extraEdges,
           selectedNodeId: null,
         })
@@ -583,6 +1130,8 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         const structure = extractFlowStructure(imported)
         commit(imported, {
           branches: structure.branches,
+          loops: structure.loops ?? {},
+          switches: structure.switches ?? {},
           extraEdges: structure.extraEdges,
           selectedNodeId: null,
         })
@@ -608,6 +1157,8 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         set({
           document: previous,
           branches: structure.branches,
+          loops: structure.loops ?? {},
+          switches: structure.switches ?? {},
           extraEdges: structure.extraEdges,
           past: state.past.slice(0, -1),
           future: [state.document, ...state.future].slice(0, HISTORY_LIMIT),
@@ -630,6 +1181,8 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         set({
           document: next,
           branches: structure.branches,
+          loops: structure.loops ?? {},
+          switches: structure.switches ?? {},
           extraEdges: structure.extraEdges,
           past: [...state.past, state.document].slice(-HISTORY_LIMIT),
           future: state.future.slice(1),

@@ -22,12 +22,12 @@ export interface DecisionBranchesProps {
   steps: readonly DiagramNode[]
   branch: DecisionBranchesEntry | undefined
   onSelectBranch: (branch: BranchLabel, targetNodeId: string | null) => void
+  onSelectConnector?: (connectorNodeId: string | null) => void
 }
 
 /**
- * Controles contextuales de una decisión: destino de la rama `Sí` y de la
- * rama `No`, ya sea el siguiente paso, otro paso específico o un bucle hacia
- * un paso anterior.
+ * Controles contextuales de una decisión: destino de las ramas `Sí` y `No` y
+ * conector (círculo) obligatorio donde ambas rutas convergen antes de seguir.
  */
 export function DecisionBranches({
   nodeId,
@@ -35,18 +35,16 @@ export function DecisionBranches({
   steps,
   branch,
   onSelectBranch,
+  onSelectConnector,
 }: DecisionBranchesProps) {
-  const { nextStep, targets, yesValue, noValue } = resolveDecisionBranchState(
-    steps,
-    nodeId,
-    branch,
-  )
+  const { nextStep, targets, connectors, connectorValue, yesValue, noValue } =
+    resolveDecisionBranchState(steps, nodeId, branch)
 
-  const hint = !nextStep && !yesValue
-    ? 'Elige un destino para la rama Sí.'
-    : !noValue
-      ? 'La rama No aún no tiene salida.'
-      : 'Los destinos anteriores se dibujan como bucles.'
+  const hint = !connectorValue
+    ? 'Agrega un conector (círculo) después de la decisión y elígelo como convergencia.'
+    : !yesValue
+      ? 'Elige un destino para la rama Sí.'
+      : 'Ambas ramas convergen en el conector; su salida inferior continúa el flujo.'
 
   return (
     <div
@@ -102,11 +100,35 @@ export function DecisionBranches({
             {targets.map(({ node, index }) => (
               <option key={node.id} value={node.id}>
                 {stepOptionLabel(node, index)}
+                {connectorValue && node.id === connectorValue ? ' (conector)' : ''}
               </option>
             ))}
           </select>
         </label>
       </div>
+
+      <label className="decision-branches__connector">
+        <span className="decision-branches__connector-label">
+          <i className="bi bi-circle" aria-hidden="true"></i>
+          Conector de convergencia
+        </span>
+        <select
+          className="form-select form-select-sm decision-branches__select"
+          aria-label={`Conector de convergencia del paso ${stepNumber}`}
+          value={connectorValue}
+          onChange={(event) => {
+            const target = event.target.value
+            onSelectConnector?.(target === '' ? null : target)
+          }}
+        >
+          <option value="">Sin conector</option>
+          {connectors.map(({ node, index }) => (
+            <option key={node.id} value={node.id}>
+              {stepOptionLabel(node, index)}
+            </option>
+          ))}
+        </select>
+      </label>
 
       <p className="decision-branches__hint">{hint}</p>
     </div>

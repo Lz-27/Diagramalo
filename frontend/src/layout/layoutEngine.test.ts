@@ -3,6 +3,7 @@ import { createDemoTemplate } from '../domain/demoTemplate.ts'
 import {
   FORWARD_HANDLES,
   LOOP_HANDLES,
+  REPETITIVE_LOOP_HANDLES,
   ROTATED_HANDLE,
   pointAlongPolyline,
   rotateEdgeHandles,
@@ -14,6 +15,8 @@ describe('layoutEngine.ts', () => {
     expect(FORWARD_HANDLES.LR).toEqual({ source: 'right', target: 'left' })
     expect(LOOP_HANDLES.TB).toEqual({ source: 'right', target: 'right' })
     expect(LOOP_HANDLES.LR).toEqual({ source: 'bottom', target: 'bottom' })
+    expect(REPETITIVE_LOOP_HANDLES.TB).toEqual({ source: 'left', target: 'left' })
+    expect(REPETITIVE_LOOP_HANDLES.LR).toEqual({ source: 'top', target: 'top' })
   })
 
   it('calcula puntos intermedios sobre segmentos rectos y polilíneas', () => {
