@@ -87,7 +87,7 @@ describe('ir.ts', () => {
     expect(document.nodes[0].label).toBe('')
   })
 
-  it('acepta las 28 figuras del catálogo', () => {
+  it('acepta las 31 figuras del catálogo', () => {
     for (const type of SHAPE_TYPES) {
       const payload = validPayload()
       payload.nodes[1].type = type
