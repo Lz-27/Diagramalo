@@ -406,7 +406,143 @@ describe('flowStructure.ts', () => {
     expect(extractFlowStructure(rebuilt).loops).toEqual({})
   })
 
-  it('normaliza el orden de los nodos de forma secuencial y estable', () => {
+  it('modela SEGUN con casillas de opción y convergencia de todas las ramas en un conector', () => {
+    const nodes = [
+      { id: 'node_1', order: 0, type: 'terminator', label: 'Inicio' },
+      { id: 'node_2', order: 1, type: 'switch', label: 'Opción ==' },
+      { id: 'node_3', order: 2, type: 'process', label: 'Modo = 1' },
+      { id: 'node_4', order: 3, type: 'process', label: 'Modo = 2' },
+      { id: 'node_5', order: 4, type: 'process', label: 'Modo = 3' },
+      { id: 'node_6', order: 5, type: 'connector', label: 'C' },
+      { id: 'node_7', order: 6, type: 'terminator', label: 'Fin' },
+    ].map((node) => ({ ...node, x: 0, y: 0, width: 200, height: 80 }))
+    const document = diagramDocumentSchema.parse({
+      meta: { title: 'SEGÚN', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+      nodes,
+      edges: [],
+    })
+
+    const structure: FlowStructure = {
+      branches: {},
+      switches: {
+        node_2: {
+          connector: 'node_6',
+          options: [
+            { label: '"1"', target: 'node_3' },
+            { label: '"2"', target: 'node_4' },
+            { label: '"3"', target: 'node_5' },
+          ],
+        },
+      },
+      extraEdges: [],
+    }
+    const rebuilt = rebuildDocumentEdges(document, structure)
+    const routes = edgesById(rebuilt.edges)
+
+    expect(routes.get('edge_2_3_op1')).toMatchObject({
+      source: 'node_2',
+      target: 'node_3',
+      label: '"1"',
+      sourceHandle: 'bottom',
+      targetHandle: 'top',
+    })
+    expect(routes.get('edge_2_4_op2')).toMatchObject({ label: '"2"' })
+    expect(routes.get('edge_2_5_op3')).toMatchObject({ label: '"3"' })
+    expect(routes.get('edge_3_6')).toMatchObject({
+      source: 'node_3',
+      target: 'node_6',
+      label: '',
+      sourceHandle: 'bottom',
+      targetHandle: 'left',
+    })
+    expect(routes.get('edge_4_6')).toMatchObject({ targetHandle: 'top' })
+    expect(routes.get('edge_5_6')).toMatchObject({ targetHandle: 'right' })
+    expect(routes.get('edge_6_7')).toMatchObject({
+      source: 'node_6',
+      target: 'node_7',
+      sourceHandle: 'bottom',
+      targetHandle: 'top',
+    })
+
+    const extracted = extractFlowStructure(rebuilt)
+    expect(extracted.switches).toEqual(structure.switches)
+    expect(extracted.branches).toEqual({})
+    expect(extracted.extraEdges).toEqual([])
+    expect(rebuildDocumentEdges(rebuilt, extracted)).toEqual(rebuilt)
+  })
+
+  it('envía al conector las opciones de SEGUN sin destino y las ramas vacías de una decisión', () => {
+    const nodes = [
+      { id: 'node_1', order: 0, type: 'terminator', label: 'Inicio' },
+      { id: 'node_2', order: 1, type: 'switch', label: 'Forma_Pago ==' },
+      { id: 'node_3', order: 2, type: 'decision', label: '¿Pagar?' },
+      { id: 'node_4', order: 3, type: 'connector', label: 'C' },
+      { id: 'node_5', order: 4, type: 'terminator', label: 'Fin' },
+    ].map((node) => ({ ...node, x: 0, y: 0, width: 200, height: 80 }))
+    const document = diagramDocumentSchema.parse({
+      meta: { title: 'Convergencia', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+      nodes,
+      edges: [],
+    })
+
+    const switches = {
+      node_2: {
+        connector: 'node_4',
+        options: [{ label: '1' }, { label: '2', target: 'node_3' }],
+      },
+    }
+    const rebuilt = rebuildDocumentEdges(document, {
+      branches: { node_2: { connector: 'node_4' } },
+      switches,
+      extraEdges: [],
+    })
+    const routes = edgesById(rebuilt.edges)
+
+    expect(routes.get('edge_2_4_op1')).toMatchObject({ label: '1', target: 'node_4' })
+    expect(routes.get('edge_2_3_op2')).toMatchObject({ label: '2', target: 'node_3' })
+    expect(extractFlowStructure(rebuilt).switches).toEqual(switches)
+
+    const decisionNodes = [
+      { id: 'node_1', order: 0, type: 'terminator', label: 'Inicio' },
+      { id: 'node_2', order: 1, type: 'decision', label: '¿Pagar?' },
+      { id: 'node_3', order: 2, type: 'connector', label: 'C' },
+      { id: 'node_4', order: 3, type: 'terminator', label: 'Fin' },
+    ].map((node) => ({ ...node, x: 0, y: 0, width: 200, height: 80 }))
+    const decisionDocument = diagramDocumentSchema.parse({
+      meta: { title: 'Decisión', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+      nodes: decisionNodes,
+      edges: [],
+    })
+    const decision = rebuildDocumentEdges(decisionDocument, {
+      branches: { node_2: { connector: 'node_3' } },
+      switches: {},
+      extraEdges: [],
+    })
+    const decisionRoutes = edgesById(decision.edges)
+    expect(decisionRoutes.get('edge_2_3')).toMatchObject({
+      source: 'node_2',
+      target: 'node_3',
+      label: 'Sí',
+      sourceHandle: 'left',
+      targetHandle: 'left',
+    })
+    expect(decisionRoutes.get('edge_2_3_no')).toMatchObject({
+      source: 'node_2',
+      target: 'node_3',
+      label: 'No',
+      sourceHandle: 'right',
+      targetHandle: 'right',
+    })
+    expect(decisionRoutes.get('edge_3_4')).toMatchObject({
+      sourceHandle: 'bottom',
+      targetHandle: 'top',
+    })
+    expect(extractFlowStructure(decision).branches).toEqual({
+      node_2: { connector: 'node_3' },
+    })
+  })
+
+  it('normaliza los órdenes de los nodos de forma secuencial y estable', () => {
     const demo = createDemoTemplate()
     const shuffled = [...demo.nodes].reverse()
     const sorted = sortNodesByOrder(shuffled)
