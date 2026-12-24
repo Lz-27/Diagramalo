@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import { createDemoTemplate } from './demoTemplate.ts'
+import type { DiagramNode } from './ir.ts'
+import { diagramDocumentSchema } from './ir.ts'
+import {
+  computeNodeHeight,
+  estimateWrappedLineCount,
+  fitDocumentNodesToLabels,
+  fitNodeToLabel,
+} from './nodeSizing.ts'
+import { getShapeDefinition } from './shapeRegistry.ts'
+
+describe('nodeSizing.ts', () => {
+  it('estima líneas respetando palabras y partiendo tokens que exceden el ancho', () => {
+    expect(estimateWrappedLineCount('', 12)).toBe(1)
+    expect(estimateWrappedLineCount('   ', 12)).toBe(1)
+    expect(estimateWrappedLineCount('Inicio', 12)).toBe(1)
+    expect(estimateWrappedLineCount('uno dos tres', 7)).toBe(2)
+    expect(estimateWrappedLineCount('uno dos tres cuatro', 7)).toBe(3)
+    expect(estimateWrappedLineCount('x'.repeat(20), 10)).toBe(2)
+    expect(estimateWrappedLineCount('a'.repeat(25), 10)).toBe(3)
+  })
+
+  it('mantiene el alto por defecto cuando la etiqueta cabe en la figura', () => {
+    for (const type of ['process', 'decision', 'terminator', 'connector'] as const) {
+      const shape = getShapeDefinition(type)
+      expect(computeNodeHeight(type, 'Inicio', shape.defaultWidth)).toBe(shape.defaultHeight)
+    }
+  })
+
+  it('crece de forma proporcional con textos largos y tokens sin espacios', () => {
+    const short = computeNodeHeight('process', 'Revisar solicitud', 180)
+    const long = computeNodeHeight(
+      'process',
+      'Revisar la solicitud completa y validar todos los documentos adjuntos antes de continuar con la aprobación final',
+      180,
+    )
+
+    expect(short).toBe(getShapeDefinition('process').defaultHeight)
+    expect(long).toBeGreaterThan(short)
+    expect(long % 4).toBe(0)
+    expect(computeNodeHeight('process', 'a'.repeat(200), 180)).toBeGreaterThan(200)
+  })
+
+  it('considera el área útil reducida de decisiones y conectores', () => {
+    const text = '¿La solicitud cumple todos los requisitos obligatorios para continuar?'
+
+    expect(computeNodeHeight('decision', text, 180)).toBeGreaterThan(
+      computeNodeHeight('process', text, 180),
+    )
+    expect(computeNodeHeight('connector', 'x'.repeat(120), 96)).toBeGreaterThan(
+      getShapeDefinition('connector').defaultHeight,
+    )
+  })
+
+  it('ajusta el alto del nodo conservando el ancho y lo reduce al acortar la etiqueta', () => {
+    const base: DiagramNode = {
+      id: 'n1',
+      order: 0,
+      type: 'process',
+      label:
+        'Ingresar la solicitud completa con todos los documentos requeridos y verificar los datos antes de continuar',
+      x: 10,
+      y: 20,
+      width: 180,
+      height: getShapeDefinition('process').defaultHeight,
+    }
+
+    const fitted = fitNodeToLabel(base)
+    expect(fitted.height).toBeGreaterThan(base.height)
+    expect(fitted.width).toBe(base.width)
+    expect(fitted.x).toBe(base.x)
+    expect(fitted.label).toBe(base.label)
+
+    const shortened = fitNodeToLabel({ ...fitted, label: 'Fin' })
+    expect(shortened.height).toBe(getShapeDefinition('process').defaultHeight)
+  })
+
+  it('normaliza documentos importados sin encoger nodos holgados ni tocar otras propiedades', () => {
+    const longLabel = 'a'.repeat(220)
+    const document = diagramDocumentSchema.parse({
+      meta: { title: 'Importado', direction: 'TB' },
+      nodes: [
+        {
+          id: 'holgado',
+          order: 0,
+          type: 'process',
+          label: 'Ok',
+          x: 10,
+          y: 20,
+          width: 180,
+          height: 120,
+        },
+        {
+          id: 'largo',
+          order: 1,
+          type: 'process',
+          label: longLabel,
+          x: 10,
+          y: 160,
+          width: 180,
+          height: 64,
+        },
+        {
+          id: 'justo',
+          order: 2,
+          type: 'decision',
+          label: '¿Condición?',
+          x: 10,
+          y: 300,
+          width: 180,
+          height: 96,
+        },
+      ],
+      edges: [],
+    })
+
+    const normalized = fitDocumentNodesToLabels(document)
+
+    expect(normalized.nodes[0]).toBe(document.nodes[0])
+    expect(normalized.nodes[1].height).toBe(computeNodeHeight('process', longLabel, 180))
+    expect(normalized.nodes[1].height).toBeGreaterThan(document.nodes[1].height)
+    expect(normalized.nodes[2]).toBe(document.nodes[2])
+    expect(normalized.meta).toBe(document.meta)
+    expect(normalized.edges).toBe(document.edges)
+  })
+
+  it('devuelve el mismo documento si todos los nodos ya tienen alto suficiente', () => {
+    const demo = createDemoTemplate()
+    expect(fitDocumentNodesToLabels(demo)).toBe(demo)
+  })
+})

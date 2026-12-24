@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createDemoTemplate } from '../domain/demoTemplate.ts'
 import type { DiagramDocument } from '../domain/ir.ts'
 import { safeValidateDiagramDocument } from '../domain/ir.ts'
+import { computeNodeHeight } from '../domain/nodeSizing.ts'
 import { getShapeDefinition } from '../domain/shapeRegistry.ts'
 import { THEMES } from '../domain/themes.ts'
 import type { LayoutEngine, LayoutOptions, LayoutResult } from '../layout/layoutEngine.ts'
@@ -222,6 +223,54 @@ describe('createDiagramStore', () => {
     expect(store.getState().past).toHaveLength(1)
   })
 
+  it('auto-ajusta el alto al crear o editar pasos con etiquetas largas', () => {
+    const { store } = createTestStore()
+    const longLabel =
+      'Validar la documentación completa de la solicitud y registrar todas las observaciones necesarias antes de continuar'
+
+    const id = store.getState().addStep({ label: longLabel })
+    const added = store.getState().document.nodes.find((node) => node.id === id)!
+    expect(added.width).toBe(getShapeDefinition('process').defaultWidth)
+    expect(added.height).toBe(computeNodeHeight('process', longLabel, added.width))
+    expect(added.height).toBeGreaterThan(getShapeDefinition('process').defaultHeight)
+
+    store.getState().updateStepLabel(id, 'Etiqueta corta')
+    const shortened = store.getState().document.nodes.find((node) => node.id === id)!
+    expect(shortened.width).toBe(added.width)
+    expect(shortened.height).toBe(getShapeDefinition('process').defaultHeight)
+
+    store.getState().updateStepLabel(id, longLabel)
+    const regrown = store.getState().document.nodes.find((node) => node.id === id)!
+    expect(regrown.height).toBe(added.height)
+    expectValidDocument(store.getState().document)
+  })
+
+  it('recalcula el layout cuando una etiqueta larga cambia el alto del nodo', async () => {
+    const { store, engine } = createTestStore({ autoLayout: true })
+    await flushAsync()
+    const initialCalls = engine.calls.length
+
+    store.getState().updateStepLabel(
+      'node_2',
+      'Etiqueta mucho más larga que requiere varias líneas dentro del nodo para no recortar el texto',
+    )
+    await flushAsync()
+    expect(engine.calls).toHaveLength(initialCalls + 1)
+    const resized = store
+      .getState()
+      .document.nodes.find((node) => node.id === 'node_2')!
+    expect(
+      engine.calls[engine.calls.length - 1].nodes.find((node) => node.id === 'node_2')?.height,
+    ).toBe(resized.height)
+
+    store.getState().updateStepLabel('node_2', 'Ok')
+    await flushAsync()
+    expect(engine.calls).toHaveLength(initialCalls + 2)
+    expect(
+      store.getState().document.nodes.find((node) => node.id === 'node_2')?.height,
+    ).toBe(getShapeDefinition('process').defaultHeight)
+  })
+
   it('cambia el tipo de un paso, ajusta dimensiones y estilo, y regenera ramas', () => {
     const { store } = createTestStore()
     const decisionShape = getShapeDefinition('decision')
@@ -231,7 +280,10 @@ describe('createDiagramStore', () => {
     let node2 = state.document.nodes.find((node) => node.id === 'node_2')!
     expect(node2.type).toBe('decision')
     expect(node2.width).toBe(decisionShape.defaultWidth)
-    expect(node2.height).toBe(decisionShape.defaultHeight)
+    expect(node2.height).toBe(
+      computeNodeHeight('decision', node2.label, decisionShape.defaultWidth),
+    )
+    expect(node2.height).toBeGreaterThanOrEqual(decisionShape.defaultHeight)
     expect(node2.style).toEqual(THEMES['corporate-blue'].node)
     // Al convertirse en decisión, su arista de avance pasa a ser la rama Sí.
     expect(state.document.edges.find((edge) => edge.id === 'edge_2_3')).toMatchObject({
@@ -290,9 +342,12 @@ describe('createDiagramStore', () => {
       type: source.type,
       label: `${source.label} (copia)`,
       width: source.width,
-      height: source.height,
       style: source.style,
     })
+    expect(copy.height).toBe(
+      computeNodeHeight('process', `${source.label} (copia)`, source.width),
+    )
+    expect(copy.height).toBeGreaterThan(source.height)
     const edges = new Map(state.document.edges.map((edge) => [edge.id, edge]))
     expect(edges.get('edge_2_6')).toMatchObject({ source: 'node_2', target: 'node_6', label: '' })
     expect(edges.get('edge_6_3')).toMatchObject({ source: 'node_6', target: 'node_3', label: '' })
@@ -639,6 +694,27 @@ describe('createDiagramStore', () => {
     ).toMatchObject({ label: 'Reiniciar' })
     state = store.getState()
     expectValidDocument(state.document)
+  })
+
+  it('auto-ajusta las alturas al importar nodos con textos largos', () => {
+    const { store } = createTestStore()
+    const imported = createDemoTemplate()
+    const longLabel =
+      'Revisar la solicitud y validar cada uno de los requisitos documentales antes de emitir la respuesta final'
+    imported.nodes[0].height = 70
+    imported.nodes[1].label = longLabel
+    imported.nodes[1].height = getShapeDefinition('process').defaultHeight
+
+    const result = store.getState().importJson(JSON.stringify(imported))
+    expect(result).toEqual({ ok: true, errors: [] })
+
+    const nodes = store.getState().document.nodes
+    expect(nodes[0].height).toBe(70)
+    expect(nodes[1].height).toBe(
+      computeNodeHeight('process', longLabel, nodes[1].width),
+    )
+    expect(nodes[1].height).toBeGreaterThan(getShapeDefinition('process').defaultHeight)
+    expectValidDocument(store.getState().document)
   })
 
   it('rechaza JSON inválido o que no cumple el contrato IR sin modificar el estado', () => {
