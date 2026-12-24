@@ -1,8 +1,7 @@
 import { memo } from 'react'
 import { EdgeLabelRenderer, type Edge, type EdgeProps } from '@xyflow/react'
 import { buildRoundedOrthogonalPath, type PathPoint } from './edgePath.ts'
-
-export type FlowEdgeBranch = 'yes' | 'no' | 'none'
+import type { FlowEdgeBranch } from './flowPresentation.ts'
 
 export type FlowEdgeData = {
   points: readonly PathPoint[]
