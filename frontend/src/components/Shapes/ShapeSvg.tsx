@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { ShapeType } from '../../domain/shapeRegistry.ts'
+import { SWITCH_OPTION_GEOMETRY } from '../../domain/switchGeometry.ts'
 import './ShapeSvg.css'
 
 export interface ShapeSvgProps {
@@ -17,17 +18,21 @@ export const DEFAULT_SWITCH_OPTION_COUNT = 3
 
 function buildSwitchGeometry(optionCount: number): ReactNode {
   const cells = Math.max(1, Math.floor(optionCount))
-  const cellWidth = 96 / cells
+  const left = SWITCH_OPTION_GEOMETRY.left * 100
+  const right = SWITCH_OPTION_GEOMETRY.right * 100
+  const top = SWITCH_OPTION_GEOMETRY.top * 100
+  const bottom = SWITCH_OPTION_GEOMETRY.bottom * 100
+  const cellWidth = (right - left) / cells
   return (
     <>
-      <polygon points="50,2 98,62 2,62" />
+      <polygon points={`50,2 ${right},${top} ${left},${top}`} />
       {Array.from({ length: cells }, (_, index) => (
         <rect
           key={`switch-cell-${index}`}
-          x={2 + index * cellWidth}
-          y="62"
+          x={left + index * cellWidth}
+          y={top}
           width={cellWidth}
-          height="38"
+          height={bottom - top}
         />
       ))}
     </>

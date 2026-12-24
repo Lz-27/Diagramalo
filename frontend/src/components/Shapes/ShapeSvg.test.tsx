@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { SHAPE_LIST } from '../../domain/shapeRegistry.ts'
+import { getSwitchCellCenterFraction } from '../../domain/switchGeometry.ts'
 import { ShapeSvg } from './ShapeSvg.tsx'
 
 describe('ShapeSvg.tsx', () => {
@@ -57,6 +58,8 @@ describe('ShapeSvg.tsx', () => {
     const defaultShape = renderToStaticMarkup(<ShapeSvg type="switch" />)
     expect(defaultShape).toContain('<polygon points="50,2 98,62 2,62"')
     expect(defaultShape.match(/<rect/g)).toHaveLength(3)
+    expect(defaultShape).toContain('y="62"')
+    expect(defaultShape).toContain('height="38"')
 
     const fourOptions = renderToStaticMarkup(<ShapeSvg type="switch" optionCount={4} />)
     expect(fourOptions.match(/<rect/g)).toHaveLength(4)
@@ -64,5 +67,14 @@ describe('ShapeSvg.tsx', () => {
 
     // Nunca genera una fila vacía de casillas.
     expect(renderToStaticMarkup(<ShapeSvg type="switch" optionCount={0} />).match(/<rect/g)).toHaveLength(1)
+  })
+
+  it('centra las casillas de opciones en la misma geometría usada por el enrutado', () => {
+    expect(getSwitchCellCenterFraction(0, 3)).toBeCloseTo(0.18, 5)
+    expect(getSwitchCellCenterFraction(1, 3)).toBeCloseTo(0.5, 5)
+    expect(getSwitchCellCenterFraction(2, 3)).toBeCloseTo(0.82, 5)
+    // Índices fuera de rango se acotan a la primera o última casilla.
+    expect(getSwitchCellCenterFraction(9, 3)).toBeCloseTo(0.82, 5)
+    expect(getSwitchCellCenterFraction(0, 4)).toBeCloseTo(0.14, 5)
   })
 })
