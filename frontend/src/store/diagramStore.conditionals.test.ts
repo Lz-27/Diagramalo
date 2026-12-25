@@ -399,4 +399,96 @@ describe('diagramStore · estructuras condicionales', () => {
     expect(imported.getState().switches).toEqual(origin.getState().switches)
     expectValid(imported.getState().document)
   })
+
+  it('repara un SEGÚN antiguo sin conector insertando la convergencia tras sus ramas', () => {
+    const legacy: DiagramDocument = {
+      meta: { title: 'Legacy', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+      nodes: [
+        node('node_1', 0, 'terminator', 'Inicio'),
+        node('node_2', 1, 'switch', 'Grupo =='),
+        node('node_3', 2, 'process', 'Paso 6'),
+        node('node_4', 3, 'process', 'Paso 7'),
+        node('node_5', 4, 'process', 'Paso 8'),
+        node('node_6', 5, 'terminator', 'Fin'),
+      ],
+      edges: [
+        { id: 'edge_1_2', source: 'node_1', target: 'node_2', sourceHandle: 'bottom', targetHandle: 'top', label: '', type: 'orthogonal' },
+        { id: 'edge_2_3_op1', source: 'node_2', target: 'node_3', sourceHandle: 'bottom', targetHandle: 'top', label: 'A', type: 'orthogonal' },
+        { id: 'edge_2_4_op2', source: 'node_2', target: 'node_4', sourceHandle: 'bottom', targetHandle: 'top', label: 'B', type: 'orthogonal' },
+        { id: 'edge_2_5_op3', source: 'node_2', target: 'node_5', sourceHandle: 'bottom', targetHandle: 'top', label: 'C', type: 'orthogonal' },
+        { id: 'edge_3_4', source: 'node_3', target: 'node_4', sourceHandle: 'bottom', targetHandle: 'top', label: '', type: 'orthogonal' },
+        { id: 'edge_4_5', source: 'node_4', target: 'node_5', sourceHandle: 'bottom', targetHandle: 'top', label: '', type: 'orthogonal' },
+        { id: 'edge_5_6', source: 'node_5', target: 'node_6', sourceHandle: 'bottom', targetHandle: 'top', label: '', type: 'orthogonal' },
+      ],
+    }
+
+    const store = makeStore(legacy)
+    const connectorId = store.getState().switches.node_2?.connector
+    expect(connectorId).toBe('node_7')
+    const orderedIds = [...store.getState().document.nodes]
+      .sort((a, b) => a.order - b.order)
+      .map((candidate) => candidate.id)
+    expect(orderedIds).toEqual([
+      'node_1',
+      'node_2',
+      'node_3',
+      'node_4',
+      'node_5',
+      'node_7',
+      'node_6',
+    ])
+    const repairedEdges = edgesById(store.getState().document)
+    expect(repairedEdges.get('edge_3_7')).toMatchObject({ source: 'node_3', target: 'node_7' })
+    expect(repairedEdges.get('edge_4_7')).toMatchObject({ source: 'node_4', target: 'node_7' })
+    expect(repairedEdges.get('edge_5_7')).toMatchObject({ source: 'node_5', target: 'node_7' })
+    expect(repairedEdges.get('edge_7_6')).toMatchObject({ source: 'node_7', target: 'node_6' })
+    expectValid(store.getState().document)
+
+    const imported = createDiagramStore({ storage: null, autoLayout: false })
+    expect(imported.getState().importJson(JSON.stringify(legacy))).toEqual({
+      ok: true,
+      errors: [],
+    })
+    expect(imported.getState().switches.node_2?.connector).toBe('node_7')
+    expectValid(imported.getState().document)
+  })
+
+  it('reubica el conector automático al asignar o limpiar destinos de opciones', () => {
+    const store = createDiagramStore({ storage: null, autoLayout: false })
+    const switchId = store.getState().addStep({ type: 'switch' })
+    const connectorId = store.getState().switches[switchId]?.connector
+    const stepId = store.getState().addStep({ label: 'Paso rama' })
+    expect(connectorId).toBeDefined()
+    expect(connectorId).not.toBe(stepId)
+
+    const orderedIds = () =>
+      [...store.getState().document.nodes]
+        .sort((a, b) => a.order - b.order)
+        .map((candidate) => candidate.id)
+
+    expect(orderedIds().indexOf(connectorId!)).toBeLessThan(orderedIds().indexOf(stepId))
+    expect(store.getState().setSwitchOption(switchId, 0, { target: stepId })).toBe(true)
+    expect(orderedIds().indexOf(connectorId!)).toBeGreaterThan(orderedIds().indexOf(stepId))
+
+    const branchEdges = store.getState().document.edges
+    expect(
+      branchEdges.find(
+        (edge) => edge.source === switchId && edge.target === stepId && edge.label === 'Opción 1',
+      ),
+    ).toBeDefined()
+    expect(
+      branchEdges.find((edge) => edge.source === stepId && edge.target === connectorId),
+    ).toBeDefined()
+    expect(extractFlowStructure(store.getState().document).switches?.[switchId]?.connector).toBe(
+      connectorId,
+    )
+    expectValid(store.getState().document)
+
+    expect(store.getState().setSwitchOption(switchId, 0, { target: null })).toBe(true)
+    expect(orderedIds().indexOf(connectorId!)).toBe(orderedIds().indexOf(switchId) + 1)
+    expect(extractFlowStructure(store.getState().document).switches?.[switchId]).toMatchObject({
+      connector: connectorId,
+    })
+    expectValid(store.getState().document)
+  })
 })

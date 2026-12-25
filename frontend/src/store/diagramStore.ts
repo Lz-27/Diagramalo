@@ -349,6 +349,149 @@ function resizeSwitchNode(
   )
 }
 
+function createConnectorNode(id: string, themeId: ThemeId): DiagramNode {
+  const shape = getShapeDefinition('connector')
+  return fitNodeToLabel({
+    id,
+    order: 0,
+    type: 'connector',
+    label: '',
+    x: 0,
+    y: 0,
+    width: shape.defaultWidth,
+    height: shape.defaultHeight,
+    style: getNodeStyle(themeId, 'connector'),
+  })
+}
+
+/**
+ * Mantiene el conector del SEGÚN al cierre de sus ramas. Si un destino
+ * explícito queda por debajo del conector, lo reubica justo después del último
+ * destino para que el bloque converja; con `fallbackAfterSwitch`, cuando no
+ * quedan destinos explícitos lo devuelve justo debajo del SEGÚN.
+ */
+function placeSwitchConnector(
+  nodes: readonly DiagramNode[],
+  switchId: string,
+  entry: SwitchConnection,
+  fallbackAfterSwitch: boolean,
+): DiagramNode[] {
+  const connectorId = entry.connector
+  if (!connectorId) {
+    return [...nodes]
+  }
+  const ordered = sortNodesByOrder(nodes)
+  const switchIndex = ordered.findIndex((node) => node.id === switchId)
+  const connectorIndex = ordered.findIndex((node) => node.id === connectorId)
+  if (switchIndex === -1 || connectorIndex === -1) {
+    return [...nodes]
+  }
+
+  const targetIndices = entry.options
+    .map((option) =>
+      option.target ? ordered.findIndex((node) => node.id === option.target) : -1,
+    )
+    .filter((index) => index > switchIndex && index !== connectorIndex)
+
+  let insertAfterId: string
+  if (targetIndices.length === 0) {
+    if (!fallbackAfterSwitch || connectorIndex === switchIndex + 1) {
+      return [...nodes]
+    }
+    insertAfterId = switchId
+  } else {
+    const maxTargetIndex = Math.max(...targetIndices)
+    if (connectorIndex > maxTargetIndex) {
+      return [...nodes]
+    }
+    insertAfterId = ordered[maxTargetIndex].id
+  }
+
+  const connectorNode = ordered[connectorIndex]
+  const withoutConnector = ordered.filter((node) => node.id !== connectorId)
+  const insertAt = withoutConnector.findIndex((node) => node.id === insertAfterId) + 1
+  return withNormalizedOrders([
+    ...withoutConnector.slice(0, insertAt),
+    connectorNode,
+    ...withoutConnector.slice(insertAt),
+  ])
+}
+
+/**
+ * Repara documentos antiguos con SEGÚN cuyas opciones ya tienen destinos pero
+ * aún no cuentan con conector de convergencia: inserta un conector al cierre de
+ * las ramas y reconstruye las aristas para que todas converjan en él.
+ */
+function repairSwitchConvergence(document: DiagramDocument): {
+  document: DiagramDocument
+  structure: ReturnType<typeof extractFlowStructure>
+} {
+  const structure = extractFlowStructure(document)
+  const switches = structure.switches ?? {}
+  const entries = Object.entries(switches)
+  if (entries.length === 0) {
+    return { document, structure }
+  }
+
+  const themeId = resolveThemeId(document.meta.theme) ?? DEFAULT_THEME_ID
+  let nodes = document.nodes
+  const nextSwitches: Record<string, SwitchConnection> = { ...switches }
+  let changed = false
+
+  for (const [switchId, entry] of entries) {
+    if (entry.options.length === 0) {
+      continue
+    }
+    const ordered = sortNodesByOrder(nodes)
+    const switchNode = ordered.find((node) => node.id === switchId && node.type === 'switch')
+    if (!switchNode) {
+      continue
+    }
+    const existingConnector = entry.connector
+      ? ordered.find((node) => node.id === entry.connector)
+      : undefined
+    if (
+      existingConnector &&
+      existingConnector.type === 'connector' &&
+      existingConnector.order > switchNode.order
+    ) {
+      continue
+    }
+
+    const orderedWithConnector = sortNodesByOrder(nodes)
+    const switchIndex = orderedWithConnector.findIndex((node) => node.id === switchId)
+    const connectorId = nextNodeId(orderedWithConnector)
+    const connectorNode = createConnectorNode(connectorId, themeId)
+    const inserted = withNormalizedOrders([
+      ...orderedWithConnector.slice(0, switchIndex + 1),
+      connectorNode,
+      ...orderedWithConnector.slice(switchIndex + 1),
+    ])
+    const nextEntry: SwitchConnection = {
+      options: entry.options,
+      connector: connectorId,
+    }
+    nodes = placeSwitchConnector(inserted, switchId, nextEntry, true)
+    nextSwitches[switchId] = nextEntry
+    changed = true
+  }
+
+  if (!changed) {
+    return { document, structure }
+  }
+
+  const rebuilt = rebuildDocumentEdges(
+    { ...document, nodes },
+    {
+      branches: structure.branches,
+      loops: structure.loops ?? {},
+      switches: nextSwitches,
+      extraEdges: structure.extraEdges,
+    },
+  )
+  return { document: rebuilt, structure: extractFlowStructure(rebuilt) }
+}
+
 function nextStepLabel(nodes: readonly DiagramNode[]): string {
   const stepNumbers = nodes
     .map((node) => /^Paso (\d+)$/.exec(node.label))
@@ -399,9 +542,10 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
   let layoutRequestId = 0
 
   const loadedDocument = loadInitialDocument(options, storage, storageKey)
-  const initialStructure = extractFlowStructure(loadedDocument)
+  const prepared = repairSwitchConvergence(loadedDocument)
+  const initialStructure = prepared.structure
   const initialDocument = fitDocumentNodesToLabels(
-    loadedDocument,
+    prepared.document,
     switchOptionCounts(initialStructure.switches ?? {}),
   )
 
@@ -499,18 +643,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           // Un SEGÚN nace con su conector de convergencia justo debajo para que
           // todas las opciones tengan un destino obligatorio desde el inicio.
           const connectorId = nextNodeId([...ordered, node])
-          const connectorShape = getShapeDefinition('connector')
-          const connectorNode = fitNodeToLabel({
-            id: connectorId,
-            order: insertAt + 1,
-            type: 'connector',
-            label: '',
-            x: 0,
-            y: 0,
-            width: connectorShape.defaultWidth,
-            height: connectorShape.defaultHeight,
-            style: getNodeStyle(themeId, 'connector'),
-          })
+          const connectorNode = createConnectorNode(connectorId, themeId)
           nodes = withNormalizedOrders([
             ...ordered.slice(0, insertAt),
             node,
@@ -611,18 +744,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
             const orderedNodes = sortNodesByOrder(nodes)
             const anchorIndex = orderedNodes.findIndex((candidate) => candidate.id === nodeId)
             const connectorId = nextNodeId(orderedNodes)
-            const connectorShape = getShapeDefinition('connector')
-            const connectorNode = fitNodeToLabel({
-              id: connectorId,
-              order: anchorIndex + 1,
-              type: 'connector',
-              label: '',
-              x: 0,
-              y: 0,
-              width: connectorShape.defaultWidth,
-              height: connectorShape.defaultHeight,
-              style: getNodeStyle(themeId, 'connector'),
-            })
+            const connectorNode = createConnectorNode(connectorId, themeId)
             nodes = withNormalizedOrders([
               ...orderedNodes.slice(0, anchorIndex + 1),
               connectorNode,
@@ -1074,21 +1196,51 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         const options = currentEntry.options.map((option, index) =>
           index === optionIndex ? nextOption : option,
         )
-        const nextSwitches: Record<string, SwitchConnection> = {
-          ...state.switches,
-          [nodeId]: {
-            ...(currentEntry.connector !== undefined
-              ? { connector: currentEntry.connector }
-              : {}),
-            options,
-          },
-        }
-
-        const nodes = resizeSwitchNode(
+        const themeId = resolveThemeId(state.document.meta.theme) ?? DEFAULT_THEME_ID
+        let nodes = resizeSwitchNode(
           state.document.nodes,
           nodeId,
           options.length,
         )
+        let nextEntry: SwitchConnection = {
+          ...(currentEntry.connector !== undefined
+            ? { connector: currentEntry.connector }
+            : {}),
+          options,
+        }
+        const targetChanged = nextTarget !== currentOption.target
+        if (targetChanged) {
+          const hasValidConnector =
+            nextEntry.connector !== undefined &&
+            nodes.some(
+              (candidate) =>
+                candidate.id === nextEntry.connector &&
+                candidate.type === 'connector' &&
+                candidate.id !== nodeId,
+            )
+          if (nextTarget !== undefined && !hasValidConnector) {
+            const ordered = sortNodesByOrder(nodes)
+            const connectorId = nextNodeId(ordered)
+            const connectorNode = createConnectorNode(connectorId, themeId)
+            const switchIndex = ordered.findIndex((candidate) => candidate.id === nodeId)
+            nodes = withNormalizedOrders([
+              ...ordered.slice(0, switchIndex + 1),
+              connectorNode,
+              ...ordered.slice(switchIndex + 1),
+            ])
+            nextEntry = { options, connector: connectorId }
+          }
+          nodes = placeSwitchConnector(
+            nodes,
+            nodeId,
+            nextEntry,
+            nextTarget === undefined,
+          )
+        }
+        const nextSwitches: Record<string, SwitchConnection> = {
+          ...state.switches,
+          [nodeId]: nextEntry,
+        }
         const nextDocument = rebuildDocumentEdges(
           { ...state.document, nodes },
           {
@@ -1273,9 +1425,10 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         }
 
         const baseDocument = fitDocumentNodesToLabels(normalizeDocumentOrders(validation.data))
-        const structure = extractFlowStructure(baseDocument)
+        const repaired = repairSwitchConvergence(baseDocument)
+        const structure = repaired.structure
         const imported = fitDocumentNodesToLabels(
-          baseDocument,
+          repaired.document,
           switchOptionCounts(structure.switches ?? {}),
         )
         commit(imported, {
