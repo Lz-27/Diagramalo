@@ -14,6 +14,8 @@ export type FlowchartNodeData = {
   direction: Direction
   /** Etiquetas de las casillas de opción cuando la figura es `switch`. */
   switchOptions?: readonly string[]
+  /** Título del diagrama que ejecuta este paso como subproceso, si está enlazado. */
+  subprocessTitle?: string
 }
 
 export type FlowchartFlowNode = Node<FlowchartNodeData, 'flowchart'>
@@ -78,6 +80,15 @@ export function FlowchartNodeView({ data }: FlowchartNodeViewProps) {
             </span>
           ))}
         </div>
+      ) : null}
+      {data.shapeType === 'predefined_process' && data.subprocessTitle ? (
+        <span
+          className="flow-node__subprocess-badge"
+          title={`Subproceso: ${data.subprocessTitle} · doble clic para abrir`}
+          aria-label={`Subproceso: ${data.subprocessTitle}`}
+        >
+          <i className="bi bi-box-arrow-in-down-right" aria-hidden="true"></i>
+        </span>
       ) : null}
       <span className="flow-node__order" aria-hidden="true">
         {data.order + 1}

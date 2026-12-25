@@ -111,4 +111,43 @@ describe('FlowchartNodeView', () => {
     expect(html).toContain('Primera línea\nSegunda línea')
     expect(html).toContain(`color:${STYLE.textColor}`)
   })
+
+  it('muestra un distintivo de subproceso enlazado solo en procesos predefinidos', () => {
+    const linkedHtml = renderToStaticMarkup(
+      <FlowchartNodeView
+        data={makeData({
+          label: 'Validar datos',
+          shapeType: 'predefined_process',
+          subprocessTitle: 'Validar datos',
+        })}
+      />,
+    )
+
+    expect(linkedHtml).toContain('flow-node--predefined_process')
+    expect(linkedHtml).toContain('flow-node__subprocess-badge')
+    expect(linkedHtml).toContain('Subproceso: Validar datos')
+    expect(linkedHtml).toContain('doble clic para abrir')
+
+    const unlinkedHtml = renderToStaticMarkup(
+      <FlowchartNodeView
+        data={makeData({
+          label: 'Validar datos',
+          shapeType: 'predefined_process',
+        })}
+      />,
+    )
+    expect(unlinkedHtml).not.toContain('flow-node__subprocess-badge')
+
+    const otherShapeHtml = renderToStaticMarkup(
+      <FlowchartNodeView
+        data={makeData({
+          label: 'Proceso',
+          shapeType: 'process',
+          subprocessTitle: 'No aplica',
+        })}
+      />,
+    )
+    expect(otherShapeHtml).not.toContain('flow-node__subprocess-badge')
+    expect(otherShapeHtml).not.toContain('No aplica')
+  })
 })
