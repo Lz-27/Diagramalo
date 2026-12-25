@@ -269,6 +269,127 @@ function rerouteSwitchOptionPoints(
   ])
 }
 
+/**
+ * Estira cada `switch` en TB para que sus casillas de opción queden
+ * alineadas con las columnas de sus ramas. Así las flechas de salida bajan
+ * verticalmente hacia cada bloque, como en un diagrama de flujo clásico.
+ */
+function alignSwitchNodesToOptionColumns(
+  document: DiagramDocument,
+  nodes: readonly LayoutNodeResult[],
+  direction: Direction,
+  padding: number,
+  switchOptionCounts: ReadonlyMap<string, number>,
+): { nodes: LayoutNodeResult[]; shiftX: number } {
+  if (direction !== 'TB') {
+    return { nodes: [...nodes], shiftX: 0 }
+  }
+
+  const documentNodesById = new Map(document.nodes.map((node) => [node.id, node]))
+  const layoutNodesById = new Map(nodes.map((node) => [node.id, { ...node }]))
+  const optionTargetsBySwitch = new Map<string, Map<number, string>>()
+
+  for (const edge of document.edges) {
+    const optionIndex = switchOptionIndex(edge)
+    if (
+      optionIndex === null ||
+      documentNodesById.get(edge.source)?.type !== 'switch'
+    ) {
+      continue
+    }
+    const targets = optionTargetsBySwitch.get(edge.source) ?? new Map<number, string>()
+    targets.set(optionIndex, edge.target)
+    optionTargetsBySwitch.set(edge.source, targets)
+  }
+
+  let expanded = false
+  for (const [switchId, optionTargets] of optionTargetsBySwitch) {
+    const source = layoutNodesById.get(switchId)
+    const optionCount = switchOptionCounts.get(switchId) ?? optionTargets.size
+    if (!source || optionCount < 2) {
+      continue
+    }
+
+    const fractions: number[] = []
+    const centers: number[] = []
+    let hasAllColumns = true
+    for (let optionIndex = 0; optionIndex < optionCount; optionIndex += 1) {
+      const targetId = optionTargets.get(optionIndex)
+      const targetDocumentNode = targetId ? documentNodesById.get(targetId) : undefined
+      const targetLayoutNode = targetId ? layoutNodesById.get(targetId) : undefined
+      if (
+        !targetId ||
+        !targetDocumentNode ||
+        targetDocumentNode.type === 'connector' ||
+        !targetLayoutNode ||
+        targetLayoutNode.y <= source.y + source.height
+      ) {
+        hasAllColumns = false
+        break
+      }
+      fractions.push(getSwitchCellCenterFraction(optionIndex, optionCount))
+      centers.push(targetLayoutNode.x + targetLayoutNode.width / 2)
+    }
+    if (!hasAllColumns) {
+      continue
+    }
+
+    const strictlyIncreasing = centers.every(
+      (center, index) => index === 0 || center > centers[index - 1] + 0.5,
+    )
+    const fractionSpan = fractions[fractions.length - 1] - fractions[0]
+    const centerSpan = centers[centers.length - 1] - centers[0]
+    if (!strictlyIncreasing || fractionSpan <= 0 || centerSpan <= 0) {
+      continue
+    }
+
+    const requiredWidth = roundCoordinate(centerSpan / fractionSpan)
+    if (requiredWidth <= source.width + 1) {
+      continue
+    }
+    const desiredX = roundCoordinate(centers[0] - fractions[0] * requiredWidth)
+
+    // No se estira si invadiera otro nodo de su misma franja vertical.
+    const collides = [...layoutNodesById.values()].some((candidate) => {
+      if (candidate.id === switchId) {
+        return false
+      }
+      const sharesVerticalBand =
+        candidate.y < source.y + source.height &&
+        candidate.y + candidate.height > source.y
+      if (!sharesVerticalBand) {
+        return false
+      }
+      const margin = 12
+      return (
+        desiredX - margin < candidate.x + candidate.width &&
+        desiredX + requiredWidth + margin > candidate.x
+      )
+    })
+    if (collides) {
+      continue
+    }
+
+    source.x = desiredX
+    source.width = requiredWidth
+    expanded = true
+  }
+
+  const alignedNodes = nodes.map((node) => layoutNodesById.get(node.id) ?? node)
+  if (!expanded) {
+    return { nodes: alignedNodes, shiftX: 0 }
+  }
+
+  const minX = Math.min(...alignedNodes.map((node) => node.x))
+  const shiftX = minX < padding ? roundCoordinate(padding - minX) : 0
+  if (shiftX > 0) {
+    for (const node of alignedNodes) {
+      node.x = roundCoordinate(node.x + shiftX)
+    }
+  }
+  return { nodes: alignedNodes, shiftX }
+}
+
 function fallbackRoutePoints(
   edge: DiagramEdge,
   nodesById: ReadonlyMap<string, DiagramNode>,
@@ -333,7 +454,7 @@ export class ElkLayoutEngine implements LayoutEngine {
       (laidOut.children ?? []).map((child) => [child.id, child]),
     )
     const sortedNodes = [...document.nodes].sort((a, b) => a.order - b.order)
-    const nodes: LayoutNodeResult[] = sortedNodes.map((node) => {
+    let nodes: LayoutNodeResult[] = sortedNodes.map((node) => {
       const positioned = childrenById.get(node.id)
       return {
         id: node.id,
@@ -348,12 +469,27 @@ export class ElkLayoutEngine implements LayoutEngine {
       (laidOut.edges ?? []).map((edge) => [edge.id, edge as ElkExtendedEdge]),
     )
     const nodesById = new Map(document.nodes.map((node) => [node.id, node]))
-    const layoutNodesById = new Map(nodes.map((node) => [node.id, node]))
     const switchOptionCounts = collectSwitchOptionCounts(document)
+    const alignedLayout = alignSwitchNodesToOptionColumns(
+      document,
+      nodes,
+      direction,
+      resolvedOptions.padding,
+      switchOptionCounts,
+    )
+    nodes = alignedLayout.nodes
+    const shiftX = alignedLayout.shiftX
+    const layoutNodesById = new Map(nodes.map((node) => [node.id, node]))
 
     const edgeRoutes: LayoutEdgeRoute[] = document.edges.map((edge) => {
       const extracted = extractRoutePoints(elkEdgesById.get(edge.id)?.sections)
       let points = extracted.length >= 2 ? extracted : fallbackRoutePoints(edge, nodesById)
+      if (shiftX !== 0) {
+        points = points.map((point) => ({
+          x: roundCoordinate(point.x + shiftX),
+          y: point.y,
+        }))
+      }
       const optionIndex = switchOptionIndex(edge)
       const sourceNode = layoutNodesById.get(edge.source)
       if (
@@ -386,8 +522,10 @@ export class ElkLayoutEngine implements LayoutEngine {
     const maxNodeY = nodes.reduce((max, node) => Math.max(max, node.y + node.height), 0)
 
     return {
-      width: roundCoordinate(laidOut.width ?? maxNodeX),
-      height: roundCoordinate(laidOut.height ?? maxNodeY),
+      width: roundCoordinate(
+        Math.max(laidOut.width ?? 0, shiftX !== 0 ? maxNodeX + resolvedOptions.padding : 0),
+      ),
+      height: roundCoordinate(Math.max(laidOut.height ?? 0, maxNodeY)),
       direction,
       nodes,
       edgeRoutes,

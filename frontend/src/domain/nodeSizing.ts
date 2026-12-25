@@ -1,5 +1,9 @@
 import type { DiagramDocument, DiagramNode } from './ir.ts'
 import { getShapeDefinition, type ShapeType } from './shapeRegistry.ts'
+import {
+  SWITCH_DEFAULT_OPTION_COUNT,
+  computeSwitchWidthForOptions,
+} from './switchGeometry.ts'
 
 /**
  * Estimación del espacio necesario para una etiqueta multilínea.
@@ -125,25 +129,44 @@ export function estimateWrappedLineCount(label: string, maxCharsPerLine: number)
  * figura y crece hasta un máximo razonable según la línea más larga, de modo
  * que textos extensos se repartan mejor antes de aumentar el alto.
  */
-export function computeNodeWidth(type: ShapeType, label: string): number {
+export function computeNodeWidth(
+  type: ShapeType,
+  label: string,
+  optionCount?: number,
+): number {
   const shape = getShapeDefinition(type)
   const metrics = metricsFor(type)
   const longestLine = splitLabelLines(label).reduce(
     (longest, line) => Math.max(longest, line.length),
     0,
   )
-  if (longestLine === 0) {
-    return shape.defaultWidth
+  const labelWidth =
+    longestLine === 0
+      ? shape.defaultWidth
+      : Math.min(
+          Math.max(
+            shape.defaultWidth,
+            roundUpToStep(shape.defaultWidth * MAX_WIDTH_FACTOR, WIDTH_STEP),
+          ),
+          Math.max(
+            shape.defaultWidth,
+            roundUpToStep(
+              metrics.paddingX +
+                (longestLine * metrics.fontSize * CHAR_WIDTH_EM) / metrics.widthFactor,
+              WIDTH_STEP,
+            ),
+          ),
+        )
+
+  if (type !== 'switch') {
+    return labelWidth
   }
 
-  const naturalContentWidth = longestLine * metrics.fontSize * CHAR_WIDTH_EM
-  const requiredWidth = metrics.paddingX + naturalContentWidth / metrics.widthFactor
-  const maxWidth = Math.max(
+  const switchWidth = computeSwitchWidthForOptions(
+    optionCount ?? SWITCH_DEFAULT_OPTION_COUNT,
     shape.defaultWidth,
-    roundUpToStep(shape.defaultWidth * MAX_WIDTH_FACTOR, WIDTH_STEP),
   )
-  const roundedWidth = roundUpToStep(requiredWidth, WIDTH_STEP)
-  return Math.min(maxWidth, Math.max(shape.defaultWidth, roundedWidth))
+  return Math.max(labelWidth, switchWidth)
 }
 
 /** Calcula el alto mínimo del nodo para mostrar su etiqueta sin recortes. */
@@ -161,18 +184,23 @@ export function computeNodeHeight(type: ShapeType, label: string, width: number)
 }
 
 /** Calcula ancho y alto a partir del contenido actual de la etiqueta. */
-export function computeNodeSize(type: ShapeType, label: string): NodeSize {
-  const width = computeNodeWidth(type, label)
+export function computeNodeSize(
+  type: ShapeType,
+  label: string,
+  optionCount?: number,
+): NodeSize {
+  const width = computeNodeWidth(type, label, optionCount)
   const height = computeNodeHeight(type, label, width)
   return { width, height }
 }
 
 /**
  * Ajusta ancho y alto de un nodo a su etiqueta actual. Si el tamaño ya
- * coincide devuelve la misma referencia.
+ * coincide devuelve la misma referencia. En `switch`, `optionCount` mantiene
+ * el ancho mínimo necesario para sus casillas de opción.
  */
-export function fitNodeToLabel(node: DiagramNode): DiagramNode {
-  const { width, height } = computeNodeSize(node.type, node.label)
+export function fitNodeToLabel(node: DiagramNode, optionCount?: number): DiagramNode {
+  const { width, height } = computeNodeSize(node.type, node.label, optionCount)
   return width === node.width && height === node.height
     ? node
     : { ...node, width, height }
@@ -181,17 +209,30 @@ export function fitNodeToLabel(node: DiagramNode): DiagramNode {
 /**
  * Normaliza los altos de un documento importado o restaurado: crece los nodos
  * cuyo texto no cabe y conserva los anchos personalizados y los altos más
- * holgados.
+ * holgados. Los `switch` también crecen si tienen más casillas que ancho.
  */
-export function fitDocumentNodesToLabels(document: DiagramDocument): DiagramDocument {
+export function fitDocumentNodesToLabels(
+  document: DiagramDocument,
+  switchOptionCounts: Readonly<Record<string, number>> = {},
+): DiagramDocument {
   let changed = false
   const nodes = document.nodes.map((node) => {
-    const minimumHeight = computeNodeHeight(node.type, node.label, node.width)
-    if (node.height >= minimumHeight) {
+    const minimumWidth =
+      node.type === 'switch'
+        ? computeNodeWidth(
+            node.type,
+            node.label,
+            switchOptionCounts[node.id] ?? SWITCH_DEFAULT_OPTION_COUNT,
+          )
+        : node.width
+    const width = Math.max(node.width, minimumWidth)
+    const minimumHeight = computeNodeHeight(node.type, node.label, width)
+    const height = Math.max(node.height, minimumHeight)
+    if (width === node.width && height === node.height) {
       return node
     }
     changed = true
-    return { ...node, height: minimumHeight }
+    return { ...node, width, height }
   })
   return changed ? { ...document, nodes } : document
 }

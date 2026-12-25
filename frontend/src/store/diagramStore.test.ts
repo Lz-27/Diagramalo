@@ -874,6 +874,43 @@ describe('createDiagramStore', () => {
     expect(engine.calls).toHaveLength(3)
   })
 
+  it('aplica al documento las dimensiones calculadas por el layout', async () => {
+    const engine: LayoutEngine = {
+      id: 'grow-layout',
+      async layout(document) {
+        return {
+          width: 400,
+          height: 600,
+          direction: document.meta.direction,
+          durationMs: 1,
+          edgeRoutes: [],
+          nodes: document.nodes.map((node, index) => ({
+            id: node.id,
+            x: index * 10,
+            y: index * 20,
+            width: node.width + 48,
+            height: node.height + 12,
+          })),
+        }
+      },
+    }
+    const { store } = createTestStore({ engine, autoLayout: true })
+
+    await flushAsync()
+    const layout = store.getState().layout!
+    for (const positioned of layout.nodes) {
+      const node = store.getState().document.nodes.find((candidate) => candidate.id === positioned.id)
+      expect(node).toMatchObject({
+        x: positioned.x,
+        y: positioned.y,
+        width: positioned.width,
+        height: positioned.height,
+      })
+    }
+    expect(store.getState().document.nodes[0].width).toBe(layout.nodes[0].width)
+    expect(store.getState().document.nodes[0].height).toBe(layout.nodes[0].height)
+  })
+
   it('registra el error de layout sin romper el estado del documento', async () => {
     const failingEngine: LayoutEngine = {
       id: 'failing',

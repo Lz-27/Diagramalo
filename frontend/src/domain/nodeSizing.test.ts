@@ -134,6 +134,26 @@ describe('nodeSizing.ts', () => {
     expect(shortened.width).toBe(getShapeDefinition('process').defaultWidth)
   })
 
+  it('estira el ancho de SEGÚN de forma proporcional a la cantidad de opciones', () => {
+    expect(computeNodeWidth('switch', 'Opción ==', 3)).toBe(280)
+    expect(computeNodeWidth('switch', 'Opción ==', 4)).toBe(336)
+    expect(computeNodeWidth('switch', 'Opción ==', 5)).toBe(420)
+    expect(computeNodeWidth('switch', 'Opción ==', 6)).toBe(504)
+
+    const switchNode: DiagramNode = {
+      id: 'sw',
+      order: 0,
+      type: 'switch',
+      label: 'Opción ==',
+      x: 0,
+      y: 0,
+      width: 280,
+      height: 140,
+    }
+    expect(fitNodeToLabel(switchNode, 4)).toMatchObject({ width: 336, height: 140 })
+    expect(fitNodeToLabel(fitNodeToLabel(switchNode, 4), 3).width).toBe(280)
+  })
+
   it('normaliza documentos importados sin encoger nodos holgados ni tocar otras propiedades', () => {
     const longLabel = 'a'.repeat(220)
     const document = diagramDocumentSchema.parse({
