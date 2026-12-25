@@ -124,6 +124,25 @@ describe('diagramStore · estructuras condicionales', () => {
       ),
     ).toMatchObject({ label: '' })
     expectValid(store.getState().document)
+
+    const converted = createDiagramStore({ storage: null, autoLayout: false })
+    converted.getState().updateStepType('node_3', 'switch')
+    const convertedOrder = [...converted.getState().document.nodes]
+      .sort((a, b) => a.order - b.order)
+      .map((node) => node.id)
+    const convertedConnector = converted.getState().switches.node_3?.connector
+    expect(convertedOrder).toEqual([
+      'node_1',
+      'node_2',
+      'node_3',
+      convertedConnector,
+      'node_4',
+      'node_5',
+    ])
+    expect(
+      converted.getState().document.nodes.find((node) => node.id === convertedConnector),
+    ).toMatchObject({ type: 'connector', label: '', width: 52, height: 52 })
+    expectValid(converted.getState().document)
   })
 
   it('modela SEGÚN con opciones destino y convergencia obligatoria al conector', () => {

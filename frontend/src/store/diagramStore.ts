@@ -579,7 +579,7 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         }
         const shape = getShapeDefinition(type)
         const themeId = resolveThemeId(state.document.meta.theme) ?? DEFAULT_THEME_ID
-        const nodes = state.document.nodes.map((candidate) =>
+        let nodes = state.document.nodes.map((candidate) =>
           candidate.id === nodeId
             ? fitNodeToLabel(
                 {
@@ -594,6 +594,50 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
             : candidate,
         )
 
+        // Al convertir un paso en SEGÚN se garantiza su conector de convergencia
+        // inmediatamente debajo, igual que al crearlo desde el compositor.
+        let preparedSwitches = state.switches
+        if (type === 'switch') {
+          const currentEntry = state.switches[nodeId]
+          const hasConnector =
+            currentEntry?.connector !== undefined &&
+            state.document.nodes.some(
+              (candidate) =>
+                candidate.id === currentEntry.connector &&
+                candidate.id !== nodeId &&
+                candidate.type === 'connector',
+            )
+          if (!hasConnector) {
+            const orderedNodes = sortNodesByOrder(nodes)
+            const anchorIndex = orderedNodes.findIndex((candidate) => candidate.id === nodeId)
+            const connectorId = nextNodeId(orderedNodes)
+            const connectorShape = getShapeDefinition('connector')
+            const connectorNode = fitNodeToLabel({
+              id: connectorId,
+              order: anchorIndex + 1,
+              type: 'connector',
+              label: '',
+              x: 0,
+              y: 0,
+              width: connectorShape.defaultWidth,
+              height: connectorShape.defaultHeight,
+              style: getNodeStyle(themeId, 'connector'),
+            })
+            nodes = withNormalizedOrders([
+              ...orderedNodes.slice(0, anchorIndex + 1),
+              connectorNode,
+              ...orderedNodes.slice(anchorIndex + 1),
+            ])
+            preparedSwitches = {
+              ...state.switches,
+              [nodeId]: {
+                options: currentEntry?.options ?? defaultSwitchOptions(),
+                connector: connectorId,
+              },
+            }
+          }
+        }
+
         // Si el nodo deja de ser una decisión o un SEGÚN, su configuración deja
         // de aplicar; si pasa a serlo, hereda la estructura por defecto.
         let branches =
@@ -603,8 +647,8 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         let switches =
           type === 'switch'
             ? {
-                ...state.switches,
-                [nodeId]: state.switches[nodeId] ?? { options: defaultSwitchOptions() },
+                ...preparedSwitches,
+                [nodeId]: preparedSwitches[nodeId] ?? { options: defaultSwitchOptions() },
               }
             : withoutSwitchKey(state.switches, nodeId)
         // Los controles repetitivos solo conservan su conector si siguen siendo
