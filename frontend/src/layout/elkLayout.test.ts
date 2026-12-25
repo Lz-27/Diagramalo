@@ -215,16 +215,39 @@ describe('ElkLayoutEngine', () => {
       expect(Math.abs(route.points[route.points.length - 1].y - target.y)).toBeLessThanOrEqual(1.5)
       expect(route.points[route.points.length - 1].x).toBeGreaterThanOrEqual(target.x)
       expect(route.points[route.points.length - 1].x).toBeLessThanOrEqual(target.x + target.width)
-      // El primer tramo baja verticalmente desde la casilla antes de girar.
-      expect(route.points[1].x).toBeCloseTo(route.points[0].x, 2)
+      // El switch se estira sobre las columnas y la salida baja vertical hasta su rama.
+      expect(route.points[0].x).toBeCloseTo(target.x + target.width / 2, 0)
+      expect(route.points[1].x).toBeCloseTo(route.points[0].x, 1)
       expect(route.points[1].y).toBeGreaterThan(route.points[0].y)
+      expect(route.points).toHaveLength(2)
     }
+    expect(source.width).toBeGreaterThan(280)
+    expect(source.x).toBeGreaterThanOrEqual(24)
 
     // Las tres salidas parten de puntos distintos, no del centro del triángulo.
     const startsX = ['edge_2_3_op1', 'edge_2_4_op2', 'edge_2_5_op3'].map(
       (edgeId) => routesById.get(edgeId)!.points[0].x,
     )
     expect(new Set(startsX).size).toBe(3)
+
+    // Las ramas quedan en columnas paralelas que convergen en el conector.
+    const branchXs = ['node_3', 'node_4', 'node_5'].map((id) => nodesById.get(id)!.x)
+    expect(branchXs[0]).toBeLessThan(branchXs[1])
+    expect(branchXs[1]).toBeLessThan(branchXs[2])
+    for (const branchId of ['node_3', 'node_4', 'node_5']) {
+      const target = nodesById.get(branchId)!
+      const connectorRoute = routesById
+        .get(branchId === 'node_3' ? 'edge_3_6' : branchId === 'node_4' ? 'edge_4_6' : 'edge_5_6')!
+      expect(connectorRoute.target).toBe('node_6')
+      expectOrthogonalPolyline(connectorRoute.points)
+      const lastPoint = connectorRoute.points[connectorRoute.points.length - 1]
+      const connector = nodesById.get('node_6')!
+      expect(lastPoint.x).toBeGreaterThanOrEqual(connector.x - 1.5)
+      expect(lastPoint.x).toBeLessThanOrEqual(connector.x + connector.width + 1.5)
+      expect(lastPoint.y).toBeGreaterThanOrEqual(connector.y - 1.5)
+      expect(lastPoint.y).toBeLessThanOrEqual(connector.y + connector.height + 1.5)
+      expect(target.y).toBeLessThan(connector.y)
+    }
   })
 
   it('devuelve un layout vacío para un documento sin nodos', async () => {
