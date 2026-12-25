@@ -40,6 +40,8 @@ describe('TopBar', () => {
     expect(HTML).toContain('Cargar demo')
     expect(HTML).toContain('Importar JSON')
     expect(HTML).toContain('Exportar JSON')
+    expect(HTML).toContain('Exportar proyecto')
+    expect(HTML).toContain('aria-label="Exportar proyecto completo (JSON)"')
     expect(HTML).toContain('Word (.docx)')
     expect(HTML).toContain('Dia (.dia)')
     expect(HTML).toContain('aria-label="Exportar Word (.docx)"')
