@@ -144,10 +144,16 @@ describe('diagramStore · estructuras condicionales', () => {
     expect(store.getState().addSwitchOption('node_2')).toBe(true)
     expect(store.getState().switches.node_2?.options).toHaveLength(4)
     expect(store.getState().switches.node_2?.options[3]).toEqual({ label: 'Opción 4' })
+    expect(
+      store.getState().document.nodes.find((node) => node.id === 'node_2')?.width,
+    ).toBe(336)
 
     expect(store.getState().removeSwitchOption('node_2', 3)).toBe(true)
     expect(store.getState().switches.node_2?.options).toHaveLength(3)
     expect(store.getState().switches.node_2?.connector).toBe('node_6')
+    expect(
+      store.getState().document.nodes.find((node) => node.id === 'node_2')?.width,
+    ).toBe(280)
 
     expect(store.getState().removeSwitchOption('node_2', 0)).toBe(true)
     expect(store.getState().removeSwitchOption('node_2', 0)).toBe(true)

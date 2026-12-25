@@ -33,6 +33,7 @@ import {
   fitNodeToLabel,
 } from '../domain/nodeSizing.ts'
 import { getShapeDefinition, type ShapeType } from '../domain/shapeRegistry.ts'
+import { SWITCH_DEFAULT_OPTION_COUNT } from '../domain/switchGeometry.ts'
 import {
   DEFAULT_THEME_ID,
   THEME_IDS,
@@ -324,6 +325,30 @@ function nextNodeId(nodes: readonly DiagramNode[]): string {
   return `node_${candidate}`
 }
 
+function switchOptionCounts(switches: SwitchConnectionMap): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const [nodeId, connection] of Object.entries(switches)) {
+    counts[nodeId] = connection.options.length
+  }
+  return counts
+}
+
+function switchOptionCountFor(switches: SwitchConnectionMap, nodeId: string): number {
+  return switches[nodeId]?.options.length ?? SWITCH_DEFAULT_OPTION_COUNT
+}
+
+function resizeSwitchNode(
+  nodes: readonly DiagramNode[],
+  nodeId: string,
+  optionCount: number,
+): DiagramNode[] {
+  return nodes.map((node) =>
+    node.id === nodeId && node.type === 'switch'
+      ? fitNodeToLabel(node, optionCount)
+      : node,
+  )
+}
+
 function nextStepLabel(nodes: readonly DiagramNode[]): string {
   const stepNumbers = nodes
     .map((node) => /^Paso (\d+)$/.exec(node.label))
@@ -373,8 +398,12 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
   const storageKey = options.storageKey ?? STORAGE_KEY
   let layoutRequestId = 0
 
-  const initialDocument = loadInitialDocument(options, storage, storageKey)
-  const initialStructure = extractFlowStructure(initialDocument)
+  const loadedDocument = loadInitialDocument(options, storage, storageKey)
+  const initialStructure = extractFlowStructure(loadedDocument)
+  const initialDocument = fitDocumentNodesToLabels(
+    loadedDocument,
+    switchOptionCounts(initialStructure.switches ?? {}),
+  )
 
   const store = create<DiagramStoreState>((set, get) => {
     const commit = (nextDocument: DiagramDocument, overrides: CommitOverrides = {}): void => {
@@ -450,17 +479,20 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
                 : type === 'while_loop' || type === 'do_while_loop'
                   ? 'Condición'
                   : nextStepLabel(state.document.nodes))
-        const node = fitNodeToLabel({
-          id,
-          order: insertAt,
-          type,
-          label,
-          x: 0,
-          y: 0,
-          width: shape.defaultWidth,
-          height: shape.defaultHeight,
-          style: getNodeStyle(themeId, type),
-        })
+        const node = fitNodeToLabel(
+          {
+            id,
+            order: insertAt,
+            type,
+            label,
+            x: 0,
+            y: 0,
+            width: shape.defaultWidth,
+            height: shape.defaultHeight,
+            style: getNodeStyle(themeId, type),
+          },
+          type === 'switch' ? SWITCH_DEFAULT_OPTION_COUNT : undefined,
+        )
         const nodes = withNormalizedOrders([
           ...ordered.slice(0, insertAt),
           node,
@@ -494,7 +526,12 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         if (!node || node.label === label) {
           return
         }
-        const resized = fitNodeToLabel({ ...node, label })
+        const resized = fitNodeToLabel(
+          { ...node, label },
+          node.type === 'switch'
+            ? switchOptionCountFor(state.switches, nodeId)
+            : undefined,
+        )
         const nextDocument: DiagramDocument = {
           ...state.document,
           nodes: state.document.nodes.map((candidate) =>
@@ -517,13 +554,16 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
         const themeId = resolveThemeId(state.document.meta.theme) ?? DEFAULT_THEME_ID
         const nodes = state.document.nodes.map((candidate) =>
           candidate.id === nodeId
-            ? fitNodeToLabel({
-                ...candidate,
-                type,
-                width: shape.defaultWidth,
-                height: shape.defaultHeight,
-                style: getNodeStyle(themeId, type),
-              })
+            ? fitNodeToLabel(
+                {
+                  ...candidate,
+                  type,
+                  width: shape.defaultWidth,
+                  height: shape.defaultHeight,
+                  style: getNodeStyle(themeId, type),
+                },
+                type === 'switch' ? SWITCH_DEFAULT_OPTION_COUNT : undefined,
+              )
             : candidate,
         )
 
@@ -569,12 +609,19 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
 
         const source = ordered[index]
         const id = nextNodeId(ordered)
-        const copy = fitNodeToLabel({
-          ...source,
-          id,
-          label: source.label.length > 0 ? `${source.label} (copia)` : 'Copia',
-          style: source.style ? { ...source.style } : source.style,
-        })
+        const sourceOptionCount =
+          source.type === 'switch'
+            ? switchOptionCountFor(state.switches, nodeId)
+            : undefined
+        const copy = fitNodeToLabel(
+          {
+            ...source,
+            id,
+            label: source.label.length > 0 ? `${source.label} (copia)` : 'Copia',
+            style: source.style ? { ...source.style } : source.style,
+          },
+          sourceOptionCount,
+        )
         const nodes = withNormalizedOrders([
           ...ordered.slice(0, index + 1),
           copy,
@@ -888,12 +935,20 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           }
         }
 
-        const nextDocument = rebuildDocumentEdges(state.document, {
-          branches: state.branches,
-          loops: state.loops,
-          switches: nextSwitches,
-          extraEdges: state.extraEdges,
-        })
+        const nodes = resizeSwitchNode(
+          state.document.nodes,
+          nodeId,
+          switchOptionCountFor(nextSwitches, nodeId),
+        )
+        const nextDocument = rebuildDocumentEdges(
+          { ...state.document, nodes },
+          {
+            branches: state.branches,
+            loops: state.loops,
+            switches: nextSwitches,
+            extraEdges: state.extraEdges,
+          },
+        )
 
         commit(nextDocument, { switches: nextSwitches })
         scheduleLayout()
@@ -958,12 +1013,20 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           },
         }
 
-        const nextDocument = rebuildDocumentEdges(state.document, {
-          branches: state.branches,
-          loops: state.loops,
-          switches: nextSwitches,
-          extraEdges: state.extraEdges,
-        })
+        const nodes = resizeSwitchNode(
+          state.document.nodes,
+          nodeId,
+          options.length,
+        )
+        const nextDocument = rebuildDocumentEdges(
+          { ...state.document, nodes },
+          {
+            branches: state.branches,
+            loops: state.loops,
+            switches: nextSwitches,
+            extraEdges: state.extraEdges,
+          },
+        )
 
         commit(nextDocument, { switches: nextSwitches })
         scheduleLayout()
@@ -993,12 +1056,16 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
             options,
           },
         }
-        const nextDocument = rebuildDocumentEdges(state.document, {
-          branches: state.branches,
-          loops: state.loops,
-          switches: nextSwitches,
-          extraEdges: state.extraEdges,
-        })
+        const nodes = resizeSwitchNode(state.document.nodes, nodeId, options.length)
+        const nextDocument = rebuildDocumentEdges(
+          { ...state.document, nodes },
+          {
+            branches: state.branches,
+            loops: state.loops,
+            switches: nextSwitches,
+            extraEdges: state.extraEdges,
+          },
+        )
 
         commit(nextDocument, { switches: nextSwitches })
         scheduleLayout()
@@ -1033,12 +1100,16 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
             options,
           },
         }
-        const nextDocument = rebuildDocumentEdges(state.document, {
-          branches: state.branches,
-          loops: state.loops,
-          switches: nextSwitches,
-          extraEdges: state.extraEdges,
-        })
+        const nodes = resizeSwitchNode(state.document.nodes, nodeId, options.length)
+        const nextDocument = rebuildDocumentEdges(
+          { ...state.document, nodes },
+          {
+            branches: state.branches,
+            loops: state.loops,
+            switches: nextSwitches,
+            extraEdges: state.extraEdges,
+          },
+        )
 
         commit(nextDocument, { switches: nextSwitches })
         scheduleLayout()
@@ -1100,8 +1171,12 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
       },
 
       loadTemplate: () => {
-        const document = fitDocumentNodesToLabels(createDemoTemplate())
-        const structure = extractFlowStructure(document)
+        const baseDocument = fitDocumentNodesToLabels(createDemoTemplate())
+        const structure = extractFlowStructure(baseDocument)
+        const document = fitDocumentNodesToLabels(
+          baseDocument,
+          switchOptionCounts(structure.switches ?? {}),
+        )
         commit(document, {
           branches: structure.branches,
           loops: structure.loops ?? {},
@@ -1126,8 +1201,12 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           return { ok: false, errors: formatValidationIssues(validation.error) }
         }
 
-        const imported = fitDocumentNodesToLabels(normalizeDocumentOrders(validation.data))
-        const structure = extractFlowStructure(imported)
+        const baseDocument = fitDocumentNodesToLabels(normalizeDocumentOrders(validation.data))
+        const structure = extractFlowStructure(baseDocument)
+        const imported = fitDocumentNodesToLabels(
+          baseDocument,
+          switchOptionCounts(structure.switches ?? {}),
+        )
         commit(imported, {
           branches: structure.branches,
           loops: structure.loops ?? {},
