@@ -73,7 +73,57 @@ describe('diagramStore · estructuras condicionales', () => {
       'Opción 2',
       'Opción 3',
     ])
-    expect(store.getState().switches[id]?.connector).toBeUndefined()
+    const connectorId = store.getState().switches[id]?.connector
+    const connector = store.getState().document.nodes.find((node) => node.id === connectorId)
+    expect(connector).toMatchObject({
+      id: connectorId,
+      type: 'connector',
+      label: '',
+      width: 52,
+      height: 52,
+    })
+    const switchEdges = store
+      .getState()
+      .document.edges.filter((edge) => edge.source === id)
+    expect(switchEdges.map((edge) => edge.id)).toEqual([
+      `edge_${id.slice(5)}_${connectorId?.slice(5)}_op1`,
+      `edge_${id.slice(5)}_${connectorId?.slice(5)}_op2`,
+      `edge_${id.slice(5)}_${connectorId?.slice(5)}_op3`,
+    ])
+    expect(switchEdges.every((edge) => edge.target === connectorId)).toBe(true)
+    expect(switchEdges.map((edge) => edge.label)).toEqual([
+      'Opción 1',
+      'Opción 2',
+      'Opción 3',
+    ])
+    expectValid(store.getState().document)
+  })
+
+  it('inserta conector de convergencia inmediatamente después de un SEGÚN intermedio', () => {
+    const store = createDiagramStore({ storage: null, autoLayout: false })
+    const id = store.getState().addStep({ type: 'switch', afterNodeId: 'node_2' })
+    const ordered = [...store.getState().document.nodes].sort((a, b) => a.order - b.order)
+    expect(ordered.map((node) => node.id)).toEqual([
+      'node_1',
+      'node_2',
+      id,
+      store.getState().switches[id]?.connector,
+      'node_3',
+      'node_4',
+      'node_5',
+    ])
+    const connectorNode = ordered.find(
+      (node) => node.id === store.getState().switches[id]?.connector,
+    )!
+    expect(connectorNode.type).toBe('connector')
+    expect(connectorNode.order).toBe(ordered.find((node) => node.id === id)!.order + 1)
+    // El conector hereda la continuidad del paso que estaba debajo del SEGÚN.
+    expect(
+      store.getState().document.edges.find(
+        (edge) => edge.source === connectorNode.id && edge.target === 'node_3',
+      ),
+    ).toMatchObject({ label: '' })
+    expectValid(store.getState().document)
   })
 
   it('modela SEGÚN con opciones destino y convergencia obligatoria al conector', () => {

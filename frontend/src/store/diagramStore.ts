@@ -493,18 +493,45 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           },
           type === 'switch' ? SWITCH_DEFAULT_OPTION_COUNT : undefined,
         )
-        const nodes = withNormalizedOrders([
-          ...ordered.slice(0, insertAt),
-          node,
-          ...ordered.slice(insertAt),
-        ])
-        const switches =
-          type === 'switch'
-            ? {
-                ...state.switches,
-                [id]: state.switches[id] ?? { options: defaultSwitchOptions() },
-              }
-            : state.switches
+        let nodes: DiagramNode[]
+        let switches: SwitchConnectionMap = state.switches
+        if (type === 'switch') {
+          // Un SEGÚN nace con su conector de convergencia justo debajo para que
+          // todas las opciones tengan un destino obligatorio desde el inicio.
+          const connectorId = nextNodeId([...ordered, node])
+          const connectorShape = getShapeDefinition('connector')
+          const connectorNode = fitNodeToLabel({
+            id: connectorId,
+            order: insertAt + 1,
+            type: 'connector',
+            label: '',
+            x: 0,
+            y: 0,
+            width: connectorShape.defaultWidth,
+            height: connectorShape.defaultHeight,
+            style: getNodeStyle(themeId, 'connector'),
+          })
+          nodes = withNormalizedOrders([
+            ...ordered.slice(0, insertAt),
+            node,
+            connectorNode,
+            ...ordered.slice(insertAt),
+          ])
+          const previousEntry = state.switches[id]
+          switches = {
+            ...state.switches,
+            [id]: {
+              options: previousEntry?.options ?? defaultSwitchOptions(),
+              connector: connectorId,
+            },
+          }
+        } else {
+          nodes = withNormalizedOrders([
+            ...ordered.slice(0, insertAt),
+            node,
+            ...ordered.slice(insertAt),
+          ])
+        }
         const nextDocument = rebuildDocumentEdges(
           { ...state.document, nodes },
           {
