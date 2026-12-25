@@ -178,3 +178,36 @@ export function collectSubprocessParents(
   }
   return parents
 }
+
+export interface WorkspaceTrailNode {
+  readonly id: string
+  readonly title: string
+}
+
+/**
+ * Ruta de llamadas desde el diagrama raíz hasta el diagrama indicado. Si hay
+ * varios padres posibles se sigue el primero; el conjunto `visited` evita
+ * bucles si el proyecto contiene enlaces circulares.
+ */
+export function buildSubprocessTrail(
+  diagrams: readonly WorkspaceDiagramEntry[],
+  diagramId: string,
+): WorkspaceTrailNode[] {
+  const byId = new Map(diagrams.map((entry) => [entry.id, entry]))
+  if (!byId.has(diagramId)) {
+    return []
+  }
+  const trail: WorkspaceTrailNode[] = []
+  const visited = new Set<string>()
+  let currentId: string | undefined = diagramId
+  while (currentId && !visited.has(currentId)) {
+    visited.add(currentId)
+    const entry = byId.get(currentId)
+    if (!entry) {
+      break
+    }
+    trail.unshift({ id: entry.id, title: entry.document.meta.title })
+    currentId = collectSubprocessParents(diagrams, currentId)[0]?.parentId
+  }
+  return trail
+}

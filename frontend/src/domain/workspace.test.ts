@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createDemoTemplate } from './demoTemplate.ts'
 import { diagramDocumentSchema, type DiagramDocument, type DiagramNode } from './ir.ts'
 import {
+  buildSubprocessTrail,
   collectSubprocessParents,
   collectSubprocessTargetIds,
   createBlankDiagramDocument,
@@ -156,5 +157,55 @@ describe('workspace.ts', () => {
     ])
     expect(collectSubprocessParents(diagrams, 'normalize')).toHaveLength(2)
     expect(collectSubprocessParents(diagrams, 'main')).toEqual([])
+  })
+
+  it('construye la ruta de subprocesos desde la raíz y corta ciclos', () => {
+    const diagrams: WorkspaceDiagramEntry[] = [
+      {
+        id: 'root',
+        document: makeDocument(
+          [makeNode({ id: 'node_1', subprocessId: 'middle' })],
+          'Principal',
+        ),
+      },
+      {
+        id: 'middle',
+        document: makeDocument(
+          [makeNode({ id: 'node_1', subprocessId: 'leaf' })],
+          'Validar',
+        ),
+      },
+      {
+        id: 'leaf',
+        document: makeDocument([], 'Comprobar'),
+      },
+      {
+        id: 'cyclic_a',
+        document: makeDocument(
+          [makeNode({ id: 'node_1', subprocessId: 'cyclic_b' })],
+          'Ciclo A',
+        ),
+      },
+      {
+        id: 'cyclic_b',
+        document: makeDocument(
+          [makeNode({ id: 'node_1', subprocessId: 'cyclic_a' })],
+          'Ciclo B',
+        ),
+      },
+    ]
+
+    expect(buildSubprocessTrail(diagrams, 'leaf')).toEqual([
+      { id: 'root', title: 'Principal' },
+      { id: 'middle', title: 'Validar' },
+      { id: 'leaf', title: 'Comprobar' },
+    ])
+    expect(buildSubprocessTrail(diagrams, 'root')).toEqual([
+      { id: 'root', title: 'Principal' },
+    ])
+    expect(
+      buildSubprocessTrail(diagrams, 'cyclic_a').map((entry) => entry.id),
+    ).toEqual(['cyclic_b', 'cyclic_a'])
+    expect(buildSubprocessTrail(diagrams, 'missing')).toEqual([])
   })
 })
