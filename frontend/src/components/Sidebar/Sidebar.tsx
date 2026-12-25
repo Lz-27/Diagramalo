@@ -21,6 +21,7 @@ import { DecisionBranches } from './DecisionBranches.tsx'
 import { resolveStepLabelKeyAction, resizeLabelTextarea } from './labelEditing.ts'
 import { LoopBranches } from './LoopBranches.tsx'
 import { ShapePicker } from './ShapePicker.tsx'
+import { SubprocessLink } from './SubprocessLink.tsx'
 import { SwitchBranches } from './SwitchBranches.tsx'
 import '../../styles/sidebar.css'
 
@@ -32,6 +33,8 @@ export function Sidebar() {
   const branches = useDiagramStore((state) => state.branches)
   const loops = useDiagramStore((state) => state.loops)
   const switches = useDiagramStore((state) => state.switches)
+  const diagrams = useDiagramStore((state) => state.diagrams)
+  const activeDiagramId = useDiagramStore((state) => state.activeDiagramId)
   const themeId = useDiagramStore((state) => state.document.meta.theme)
   const selectedNodeId = useDiagramStore((state) => state.selectedNodeId)
   const addStep = useDiagramStore((state) => state.addStep)
@@ -47,6 +50,9 @@ export function Sidebar() {
   const setSwitchOption = useDiagramStore((state) => state.setSwitchOption)
   const addSwitchOption = useDiagramStore((state) => state.addSwitchOption)
   const removeSwitchOption = useDiagramStore((state) => state.removeSwitchOption)
+  const linkSubprocess = useDiagramStore((state) => state.linkSubprocess)
+  const createSubprocessDiagram = useDiagramStore((state) => state.createSubprocessDiagram)
+  const openSubprocess = useDiagramStore((state) => state.openSubprocess)
   const selectNode = useDiagramStore((state) => state.selectNode)
 
   const [pickerNodeId, setPickerNodeId] = useState<string | null>(null)
@@ -486,6 +492,22 @@ export function Sidebar() {
                         loop={loops[node.id]}
                         onSelectConnector={(connectorNodeId) => {
                           setLoopConnector(node.id, connectorNodeId)
+                        }}
+                      />
+                    ) : node.type === 'predefined_process' ? (
+                      <SubprocessLink
+                        stepNumber={stepNumber}
+                        subprocessId={node.subprocessId}
+                        diagrams={diagrams}
+                        activeDiagramId={activeDiagramId}
+                        onLink={(diagramId) => {
+                          linkSubprocess(node.id, diagramId)
+                        }}
+                        onCreate={() => {
+                          createSubprocessDiagram(node.id)
+                        }}
+                        onOpen={() => {
+                          openSubprocess(node.id)
                         }}
                       />
                     ) : null}
