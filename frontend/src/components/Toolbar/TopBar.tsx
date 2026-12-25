@@ -380,7 +380,7 @@ export function TopBar({ pushToast }: TopBarProps) {
         </button>
         <button
           type="button"
-          className="btn tb-btn"
+          className="btn tb-btn tb-btn--project"
           aria-label="Exportar proyecto completo (JSON)"
           title="Descargar todos los diagramas del proyecto y sus enlaces de subproceso"
           onClick={handleExportWorkspaceJson}
