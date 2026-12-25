@@ -82,6 +82,18 @@ def test_defaults_are_applied() -> None:
     assert document.meta.version == "1.0"
 
 
+def test_node_subprocess_link_is_preserved_with_camel_case_alias() -> None:
+    payload = valid_payload()
+    payload["nodes"][1]["type"] = "predefined_process"
+    payload["nodes"][1]["subprocessId"] = "diagram_2"
+
+    document = DiagramDocument.model_validate(payload)
+
+    assert document.nodes[1].subprocess_id == "diagram_2"
+    dumped = document.model_dump(by_alias=True, exclude_none=True)
+    assert dumped["nodes"][1]["subprocessId"] == "diagram_2"
+
+
 def test_edge_optional_fields_have_defaults() -> None:
     payload = valid_payload()
     payload["edges"][0].pop("label")
