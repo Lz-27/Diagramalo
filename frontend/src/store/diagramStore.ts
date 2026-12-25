@@ -1377,12 +1377,21 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
             const positioned = positionsById.get(node.id)
             if (
               !positioned ||
-              (node.x === positioned.x && node.y === positioned.y)
+              (node.x === positioned.x &&
+                node.y === positioned.y &&
+                node.width === positioned.width &&
+                node.height === positioned.height)
             ) {
               return node
             }
             positionsChanged = true
-            return { ...node, x: positioned.x, y: positioned.y }
+            return {
+              ...node,
+              x: positioned.x,
+              y: positioned.y,
+              width: positioned.width,
+              height: positioned.height,
+            }
           })
 
           set({
