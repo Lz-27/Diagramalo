@@ -2,10 +2,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { createDemoTemplate } from '../../domain/demoTemplate.ts'
 import {
+  DEFAULT_PROJECT_ID,
+  DEFAULT_PROJECT_NAME,
   buildSubprocessTrail,
   collectSubprocessTargetIds,
   createBlankDiagramDocument,
+  createWorkspaceProject,
   type WorkspaceDiagramEntry,
+  type WorkspaceProject,
 } from '../../domain/workspace.ts'
 import { WorkspaceBar, WorkspaceBarView } from './WorkspaceBar.tsx'
 
@@ -16,8 +20,27 @@ function renderView(
   activeDiagramId: string,
   overrides: Partial<Parameters<typeof WorkspaceBarView>[0]> = {},
 ) {
+  const projects: readonly WorkspaceProject[] = overrides.projects ?? [
+    createWorkspaceProject(
+      DEFAULT_PROJECT_ID,
+      DEFAULT_PROJECT_NAME,
+      diagrams,
+      activeDiagramId,
+    ),
+  ]
   return renderToStaticMarkup(
     <WorkspaceBarView
+      projects={projects}
+      activeProjectId={overrides.activeProjectId ?? DEFAULT_PROJECT_ID}
+      projectEditingId={null}
+      projectRenameDraft=""
+      onSelectProject={noop}
+      onCreateProject={noop}
+      onDeleteProject={noop}
+      onStartProjectRename={noop}
+      onProjectRenameDraftChange={noop}
+      onCommitProjectRename={noop}
+      onCancelProjectRename={noop}
       diagrams={diagrams}
       activeDiagramId={activeDiagramId}
       trail={buildSubprocessTrail(diagrams, activeDiagramId)}
@@ -38,21 +61,27 @@ function renderView(
 }
 
 describe('WorkspaceBar', () => {
-  it('muestra el diagrama demo inicial como pestaña activa', () => {
+  it('muestra el proyecto y el diagrama demo inicial como pestañas activas', () => {
     const html = renderToStaticMarkup(<WorkspaceBar />)
 
-    expect(html).toContain('aria-label="Diagramas del proyecto"')
+    expect(html).toContain('aria-label="Proyectos"')
+    expect(html).toContain('Proyecto 1')
     expect(html).toContain('role="tab"')
     expect(html).toContain('aria-selected="true"')
+    expect(html).toContain('aria-label="Diagramas del proyecto"')
     expect(html).toContain('Flujo de referencia')
     expect(html).toContain('aria-label="Renombrar diagrama Flujo de referencia"')
     expect(html).toContain('aria-label="Duplicar diagrama Flujo de referencia"')
     expect(html).toContain('aria-label="Eliminar diagrama Flujo de referencia"')
-    expect(html).toContain('aria-label="Crear nuevo diagrama"')
+    expect(html).toContain('aria-label="Agregar diagrama"')
+    expect(html).toContain('Agregar diagrama')
+    expect(html).toContain('aria-label="Crear nuevo proyecto"')
+    expect(html).toContain('Nuevo proyecto')
+    expect(html).not.toContain('Nuevo diagrama')
     expect(html).not.toContain('Ruta del subproceso')
   })
 
-  it('deshabilita la eliminación cuando solo queda un diagrama', () => {
+  it('deshabilita la eliminación cuando solo queda un diagrama o un proyecto', () => {
     const demo = createDemoTemplate()
     const html = renderView([{ id: 'diagram_1', document: demo }], 'diagram_1')
 
@@ -62,6 +91,56 @@ describe('WorkspaceBar', () => {
       )?.[0] ?? ''
     expect(deleteButton).toContain('disabled=""')
     expect(html).toContain('Debe quedar al menos un diagrama en el proyecto')
+    const deleteProjectButton =
+      /<button[^>]*aria-label="Eliminar proyecto Proyecto 1"[^>]*>/.exec(html)?.[0] ??
+      ''
+    expect(deleteProjectButton).toContain('disabled=""')
+    expect(html).toContain('Debe quedar al menos un proyecto')
+  })
+
+  it('cambia entre proyectos independientes y muestra sus diagramas', () => {
+    const demo = createDemoTemplate()
+    const projects: WorkspaceProject[] = [
+      createWorkspaceProject(
+        'project_1',
+        'Proyecto 1',
+        [{ id: 'diagram_1', document: demo }],
+        'diagram_1',
+      ),
+      createWorkspaceProject(
+        'project_2',
+        'Facturación',
+        [
+          { id: 'diagram_1', document: createBlankDiagramDocument('Diagrama 1') },
+          { id: 'diagram_2', document: createBlankDiagramDocument('Detalle') },
+        ],
+        'diagram_2',
+      ),
+    ]
+
+    const html = renderView(projects[1].diagrams, 'diagram_2', {
+      projects,
+      activeProjectId: 'project_2',
+    })
+
+    expect(html).toContain('title="Proyecto 1 · 1 diagrama"')
+    expect(html).toContain('title="Facturación · 2 diagramas"')
+    expect(html).toContain('aria-label="2 diagramas"')
+    expect(html).toContain('aria-label="Renombrar proyecto Facturación"')
+    expect(html).toContain('aria-label="Eliminar proyecto Facturación"')
+
+    const activeProjectTab =
+      /<button[^>]*title="Facturación · 2 diagramas"[^>]*>/.exec(html)?.[0] ?? ''
+    expect(activeProjectTab).toContain('aria-selected="true"')
+    const otherProjectTab =
+      /<button[^>]*title="Proyecto 1 · 1 diagrama"[^>]*>/.exec(html)?.[0] ?? ''
+    expect(otherProjectTab).toContain('aria-selected="false"')
+    const deleteActiveProject =
+      /<button[^>]*aria-label="Eliminar proyecto Facturación"[^>]*>/.exec(html)?.[0] ??
+      ''
+    expect(deleteActiveProject).not.toContain('disabled=""')
+    expect(html).toContain('Detalle')
+    expect(html).not.toContain('Flujo de referencia')
   })
 
   it('distingue diagramas de subproceso y muestra la ruta con retorno', () => {
@@ -76,7 +155,7 @@ describe('WorkspaceBar', () => {
     ]
 
     const rootHtml = renderView(diagrams, 'main')
-    expect(rootHtml.match(/role="tab"/g)).toHaveLength(2)
+    expect(rootHtml.match(/role="tab"/g)).toHaveLength(3)
     expect(rootHtml).toContain('Proceso principal')
     expect(rootHtml).toContain('Validar datos')
     expect(rootHtml).toContain('ws-tab__badge')
@@ -106,5 +185,19 @@ describe('WorkspaceBar', () => {
     expect(html).toContain('aria-label="Nuevo nombre del diagrama Flujo de referencia"')
     expect(html).toContain('value="Flujo editado"')
     expect(html).not.toContain('aria-label="Renombrar diagrama Flujo de referencia"')
+  })
+
+  it('permite renombrar el proyecto activo con un campo en línea', () => {
+    const demo = createDemoTemplate()
+    const html = renderView(
+      [{ id: 'diagram_1', document: demo }],
+      'diagram_1',
+      { projectEditingId: 'project_1', projectRenameDraft: 'Facturación' },
+    )
+
+    expect(html).toContain('aria-label="Nuevo nombre del proyecto Proyecto 1"')
+    expect(html).toContain('value="Facturación"')
+    expect(html).not.toContain('aria-label="Renombrar proyecto Proyecto 1"')
+    expect(html).not.toContain('aria-label="Eliminar proyecto Proyecto 1"')
   })
 })
