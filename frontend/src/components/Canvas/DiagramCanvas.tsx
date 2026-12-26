@@ -36,6 +36,7 @@ function formatDuration(durationMs: number): string {
 
 function DiagramCanvasInner() {
   const diagram = useDiagramStore((state) => state.document)
+  const diagrams = useDiagramStore((state) => state.diagrams)
   const layout = useDiagramStore((state) => state.layout)
   const layoutStatus = useDiagramStore((state) => state.layoutStatus)
   const layoutError = useDiagramStore((state) => state.layoutError)
@@ -43,12 +44,21 @@ function DiagramCanvasInner() {
   const switches = useDiagramStore((state) => state.switches)
   const selectNode = useDiagramStore((state) => state.selectNode)
   const addStep = useDiagramStore((state) => state.addStep)
+  const openSubprocess = useDiagramStore((state) => state.openSubprocess)
   const recalculateLayout = useDiagramStore((state) => state.recalculateLayout)
   const { fitView } = useReactFlow()
   const hasFittedRef = useRef(false)
 
   const theme = getTheme(diagram.meta.theme)
   const themeStroke = theme.node.stroke
+
+  const subprocessTitles = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const entry of diagrams) {
+      map.set(entry.id, entry.document.meta.title.trim() || 'Sin título')
+    }
+    return map
+  }, [diagrams])
 
   const nodes = useMemo<FlowchartFlowNode[]>(() => {
     const positionedById = new Map(
@@ -81,10 +91,14 @@ function DiagramCanvasInner() {
             node.type === 'switch'
               ? switches[node.id]?.options.map((option) => option.label)
               : undefined,
+          subprocessTitle:
+            node.type === 'predefined_process' && node.subprocessId
+              ? subprocessTitles.get(node.subprocessId)
+              : undefined,
         },
       }
     })
-  }, [diagram, layout, selectedNodeId, switches])
+  }, [diagram, layout, selectedNodeId, subprocessTitles, switches])
 
   const edges = useMemo<FlowchartFlowEdge[]>(() => {
     if (!layout) {
@@ -152,6 +166,15 @@ function DiagramCanvasInner() {
     selectNode(null)
   }, [selectNode])
 
+  const handleNodeDoubleClick = useCallback(
+    (_event: ReactMouseEvent, node: { id: string }) => {
+      if (!openSubprocess(node.id)) {
+        selectNode(node.id)
+      }
+    },
+    [openSubprocess, selectNode],
+  )
+
   const handleAddFirstStep = useCallback(() => {
     addStep()
   }, [addStep])
@@ -174,6 +197,7 @@ function DiagramCanvasInner() {
           nodeTypes={NODE_TYPES}
           edgeTypes={EDGE_TYPES}
           onNodeClick={handleNodeClick}
+          onNodeDoubleClick={handleNodeDoubleClick}
           onPaneClick={handlePaneClick}
           nodesDraggable={false}
           nodesConnectable={false}

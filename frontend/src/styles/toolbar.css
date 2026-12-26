@@ -403,6 +403,20 @@
   }
 }
 
+@media (max-width: 1100px) {
+  .btn.tb-btn--project {
+    padding-inline: 8px;
+  }
+
+  .btn.tb-btn--project span {
+    display: none;
+  }
+
+  .btn.tb-btn--project i {
+    font-size: 14px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .topbar__title,
   .tb-segment__btn,

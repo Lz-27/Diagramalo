@@ -73,6 +73,10 @@ function buildLayoutOptions(
       Math.max(8, Math.round(options.edgeEdgeSpacing * 0.75)),
     ),
     'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+    // Alinea las bifurcaciones y su conector de convergencia en torno al eje
+    // central en vez de adosarlos a una de las ramas.
+    'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED',
+
     'elk.layered.layering.strategy': 'NETWORK_SIMPLEX',
     'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
     // Respeta el orden de los pasos al romper ciclos: las aristas que apuntan

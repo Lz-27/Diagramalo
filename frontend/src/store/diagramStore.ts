@@ -42,8 +42,35 @@ import {
 } from '../domain/themes.ts'
 import { elkLayoutEngine } from '../layout/elkLayout.ts'
 import type { LayoutEngine, LayoutResult } from '../layout/layoutEngine.ts'
+import {
+  DEFAULT_PROJECT_ID,
+  DEFAULT_PROJECT_NAME,
+  SUBPROCESS_SHAPE_TYPE,
+  createBlankDiagramDocument,
+  createProjectsSnapshot,
+  createWorkspaceProject,
+  createWorkspaceSnapshot,
+  isProjectsSnapshotPayload,
+  isWorkspaceSnapshotPayload,
+  replaceProjectContent,
+  safeValidateProjectsSnapshot,
+  safeValidateWorkspaceSnapshot,
+  sanitizeSubprocessLinks,
+  type ProjectsSnapshot,
+  type WorkspaceDiagramEntry,
+  type WorkspaceProject,
+} from '../domain/workspace.ts'
 
-export const STORAGE_KEY = 'diagramalo.diagram.v1'
+/** Clave canónica del espacio con todos los proyectos. */
+export const PROJECTS_STORAGE_KEY = 'diagramalo.projects.v1'
+/**
+ * Clave histórica del espacio de un solo proyecto. Se conserva como respaldo
+ * del proyecto activo y se lee para migrar datos existentes.
+ */
+export const STORAGE_KEY = 'diagramalo.workspace.v1'
+/** Clave histórica del formato de un solo diagrama; se lee para migrar. */
+export const LEGACY_STORAGE_KEY = 'diagramalo.diagram.v1'
+export const DEFAULT_WORKSPACE_DIAGRAM_ID = 'diagram_1'
 const HISTORY_LIMIT = 50
 
 export type LayoutStatus = 'idle' | 'layouting' | 'ready' | 'error'
@@ -80,8 +107,32 @@ export interface SwitchOptionPatch {
   readonly target?: string | null
 }
 
+export interface CreateDiagramInput {
+  readonly title?: string
+  /** Por defecto el nuevo diagrama pasa a ser el activo. */
+  readonly activate?: boolean
+}
+
+export interface DuplicateDiagramInput {
+  readonly diagramId?: string
+  readonly activate?: boolean
+}
+
+export interface CreateProjectInput {
+  readonly name?: string
+  readonly diagramTitle?: string
+  /** Por defecto el proyecto nuevo pasa a ser el activo. */
+  readonly activate?: boolean
+}
+
 export interface DiagramStoreState {
   document: DiagramDocument
+  /** Todos los proyectos independientes con su espacio de trabajo. */
+  projects: readonly WorkspaceProject[]
+  activeProjectId: string
+  /** Todos los diagramas del proyecto activo, incluido el activo. */
+  diagrams: readonly WorkspaceDiagramEntry[]
+  activeDiagramId: string
   branches: DecisionBranchMap
   loops: LoopConnectionMap
   switches: SwitchConnectionMap
@@ -92,6 +143,21 @@ export interface DiagramStoreState {
   selectedNodeId: string | null
   past: readonly DiagramDocument[]
   future: readonly DiagramDocument[]
+
+  createProject(input?: CreateProjectInput): string
+  selectProject(projectId: string): boolean
+  renameProject(projectId: string, name: string): boolean
+  deleteProject(projectId: string): boolean
+  exportProjectsJson(pretty?: boolean): string
+
+  createDiagram(input?: CreateDiagramInput): string
+  selectDiagram(diagramId: string): boolean
+  duplicateDiagram(input?: DuplicateDiagramInput): string | null
+  deleteDiagram(diagramId: string): boolean
+  linkSubprocess(nodeId: string, diagramId: string | null): boolean
+  createSubprocessDiagram(nodeId: string): string | null
+  openSubprocess(nodeId: string): boolean
+  exportWorkspaceJson(pretty?: boolean): string
 
   addStep(input?: AddStepInput): string
   updateStepLabel(nodeId: string, label: string): void
@@ -501,30 +567,301 @@ function nextStepLabel(nodes: readonly DiagramNode[]): string {
   return `Paso ${nextNumber}`
 }
 
-function loadInitialDocument(
+function withoutSubprocessId(node: DiagramNode): DiagramNode {
+  if (node.subprocessId === undefined) {
+    return node
+  }
+  const { subprocessId: _removed, ...rest } = node
+  void _removed
+  return rest
+}
+
+function cloneDocument(document: DiagramDocument): DiagramDocument {
+  return JSON.parse(JSON.stringify(document)) as DiagramDocument
+}
+
+interface PreparedDocument {
+  readonly document: DiagramDocument
+  readonly structure: ReturnType<typeof extractFlowStructure>
+}
+
+function prepareLoadedDocument(document: DiagramDocument): PreparedDocument {
+  const repaired = repairSwitchConvergence(normalizeDocumentOrders(document))
+  const fitted = fitDocumentNodesToLabels(
+    repaired.document,
+    switchOptionCounts(repaired.structure.switches ?? {}),
+  )
+  return { document: fitted, structure: repaired.structure }
+}
+
+interface PreparedWorkspaceProject {
+  readonly project: WorkspaceProject
+  readonly activeEntry: WorkspaceDiagramEntry
+  readonly structure: ReturnType<typeof extractFlowStructure>
+}
+
+/** Prepara y sanea todos los diagramas de un proyecto sin cruzar enlaces entre proyectos. */
+function prepareWorkspaceProject(project: WorkspaceProject): PreparedWorkspaceProject {
+  const validIds = new Set(project.diagrams.map((entry) => entry.id))
+  const preparedEntries = project.diagrams.map((entry) => {
+    const prepared = prepareLoadedDocument(entry.document)
+    const sanitized = sanitizeSubprocessLinks(prepared.document, validIds, entry.id)
+    return {
+      entry: { id: entry.id, document: sanitized },
+      structure: prepared.structure,
+    }
+  })
+  const active =
+    preparedEntries.find(({ entry }) => entry.id === project.activeDiagramId) ??
+    preparedEntries[0]
+  return {
+    project: {
+      ...project,
+      activeDiagramId: active.entry.id,
+      diagrams: preparedEntries.map(({ entry }) => entry),
+    },
+    activeEntry: active.entry,
+    structure: active.structure,
+  }
+}
+
+interface LoadedProjects {
+  readonly projects: WorkspaceProject[]
+  readonly activeProjectId: string
+  readonly activeProject: PreparedWorkspaceProject
+  readonly migratedFromLegacy: boolean
+}
+
+function prepareProjectsSnapshot(snapshot: ProjectsSnapshot): LoadedProjects {
+  const prepared = snapshot.projects.map(prepareWorkspaceProject)
+  const active =
+    prepared.find(({ project }) => project.id === snapshot.activeProjectId) ??
+    prepared[0]
+  return {
+    projects: prepared.map(({ project }) => project),
+    activeProjectId: active.project.id,
+    activeProject: active,
+    migratedFromLegacy: false,
+  }
+}
+
+function defaultProjectForDocument(document: DiagramDocument): WorkspaceProject {
+  return createWorkspaceProject(
+    DEFAULT_PROJECT_ID,
+    DEFAULT_PROJECT_NAME,
+    [{ id: DEFAULT_WORKSPACE_DIAGRAM_ID, document }],
+    DEFAULT_WORKSPACE_DIAGRAM_ID,
+  )
+}
+
+function createFallbackProjects(): LoadedProjects {
+  return prepareProjectsSnapshot(
+    createProjectsSnapshot(
+      [defaultProjectForDocument(createDemoTemplate())],
+      DEFAULT_PROJECT_ID,
+    ),
+  )
+}
+
+function parseStoredProjects(raw: string): ProjectsSnapshot | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!isProjectsSnapshotPayload(parsed)) {
+    return null
+  }
+  const validation = safeValidateProjectsSnapshot(parsed)
+  return validation.success ? validation.data : null
+}
+
+/** Lee un espacio de un solo proyecto o un documento único y lo envuelve como proyecto inicial. */
+function parseLegacyWorkspaceProject(raw: string): ProjectsSnapshot | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (isWorkspaceSnapshotPayload(parsed)) {
+    const validation = safeValidateWorkspaceSnapshot(parsed)
+    if (!validation.success) {
+      return null
+    }
+    const project = createWorkspaceProject(
+      DEFAULT_PROJECT_ID,
+      DEFAULT_PROJECT_NAME,
+      validation.data.diagrams,
+      validation.data.activeDiagramId,
+    )
+    return createProjectsSnapshot([project], DEFAULT_PROJECT_ID)
+  }
+  const validation = safeValidateDiagramDocument(parsed)
+  if (!validation.success) {
+    return null
+  }
+  return createProjectsSnapshot(
+    [defaultProjectForDocument(validation.data)],
+    DEFAULT_PROJECT_ID,
+  )
+}
+
+function loadInitialProjects(
   options: DiagramStoreOptions,
   storage: StorageLike | null,
   storageKey: string,
-): DiagramDocument {
+  legacyKeysEnabled: boolean,
+): LoadedProjects {
   if (options.initialDocument) {
-    return fitDocumentNodesToLabels(normalizeDocumentOrders(options.initialDocument))
+    return prepareProjectsSnapshot(
+      createProjectsSnapshot(
+        [defaultProjectForDocument(options.initialDocument)],
+        DEFAULT_PROJECT_ID,
+      ),
+    )
   }
 
   if (storage) {
     try {
       const raw = storage.getItem(storageKey)
       if (raw) {
-        const validation = safeValidateDiagramDocument(JSON.parse(raw))
-        if (validation.success) {
-          return fitDocumentNodesToLabels(normalizeDocumentOrders(validation.data))
+        const projects = parseStoredProjects(raw)
+        if (projects) {
+          return prepareProjectsSnapshot(projects)
+        }
+        // Claves personalizadas de versiones previas podrían guardar un espacio único.
+        const legacy = parseLegacyWorkspaceProject(raw)
+        if (legacy) {
+          return { ...prepareProjectsSnapshot(legacy), migratedFromLegacy: true }
         }
       }
     } catch {
-      // Documento persistido corrupto: se ignora y se cae a la plantilla demo.
+      // Almacenamiento inaccesible: se intenta la migración o la plantilla demo.
+    }
+
+    if (legacyKeysEnabled) {
+      for (const legacyKey of [STORAGE_KEY, LEGACY_STORAGE_KEY]) {
+        try {
+          const legacyRaw = storage.getItem(legacyKey)
+          if (!legacyRaw) {
+            continue
+          }
+          const legacy = parseLegacyWorkspaceProject(legacyRaw)
+          if (legacy) {
+            return { ...prepareProjectsSnapshot(legacy), migratedFromLegacy: true }
+          }
+        } catch {
+          // Documento histórico corrupto: se ignora y se cae a la plantilla demo.
+        }
+      }
     }
   }
 
-  return fitDocumentNodesToLabels(createDemoTemplate())
+  return createFallbackProjects()
+}
+
+function nextDiagramId(diagrams: readonly WorkspaceDiagramEntry[]): string {
+  const usedIds = new Set(diagrams.map((entry) => entry.id))
+  let candidate = diagrams.length + 1
+  while (usedIds.has(`diagram_${candidate}`)) {
+    candidate += 1
+  }
+  return `diagram_${candidate}`
+}
+
+function nextProjectId(projects: readonly WorkspaceProject[]): string {
+  const usedIds = new Set(projects.map((project) => project.id))
+  let candidate = projects.length + 1
+  while (usedIds.has(`project_${candidate}`)) {
+    candidate += 1
+  }
+  return `project_${candidate}`
+}
+
+function nextProjectName(projects: readonly WorkspaceProject[]): string {
+  const usedNames = new Set(
+    projects.map((project) => project.name.trim().toLowerCase()),
+  )
+  let candidate = projects.length + 1
+  while (usedNames.has(`proyecto ${candidate}`)) {
+    candidate += 1
+  }
+  return `Proyecto ${candidate}`
+}
+
+function uniqueProjectName(
+  projects: readonly WorkspaceProject[],
+  baseName: string,
+): string {
+  const normalizedBase = baseName.trim() || DEFAULT_PROJECT_NAME
+  const usedNames = new Set(
+    projects.map((project) => project.name.trim().toLowerCase()),
+  )
+  if (!usedNames.has(normalizedBase.toLowerCase())) {
+    return normalizedBase
+  }
+  let suffix = 2
+  while (usedNames.has(`${normalizedBase} (${suffix})`.toLowerCase())) {
+    suffix += 1
+  }
+  return `${normalizedBase} (${suffix})`
+}
+
+function uniqueDiagramTitle(
+  diagrams: readonly WorkspaceDiagramEntry[],
+  baseTitle: string,
+): string {
+  const normalizedBase = baseTitle.trim() || 'Sin título'
+  const usedTitles = new Set(
+    diagrams.map((entry) => entry.document.meta.title.trim().toLowerCase()),
+  )
+  if (!usedTitles.has(normalizedBase.toLowerCase())) {
+    return normalizedBase
+  }
+  let suffix = 2
+  while (usedTitles.has(`${normalizedBase} (${suffix})`.toLowerCase())) {
+    suffix += 1
+  }
+  return `${normalizedBase} (${suffix})`
+}
+
+function nextDiagramTitle(diagrams: readonly WorkspaceDiagramEntry[]): string {
+  let candidate = diagrams.length + 1
+  let title = `Diagrama ${candidate}`
+  const usedTitles = new Set(
+    diagrams.map((entry) => entry.document.meta.title.trim().toLowerCase()),
+  )
+  while (usedTitles.has(title.toLowerCase())) {
+    candidate += 1
+    title = `Diagrama ${candidate}`
+  }
+  return title
+}
+
+function nextCopyTitle(
+  diagrams: readonly WorkspaceDiagramEntry[],
+  sourceTitle: string,
+): string {
+  const base = sourceTitle.trim() || 'Diagrama'
+  return uniqueDiagramTitle(diagrams, `${base} (copia)`)
+}
+
+function replaceDiagramDocument(
+  diagrams: readonly WorkspaceDiagramEntry[],
+  diagramId: string,
+  document: DiagramDocument,
+): WorkspaceDiagramEntry[] {
+  let changed = false
+  const next = diagrams.map((entry) => {
+    if (entry.id !== diagramId || entry.document === document) {
+      return entry
+    }
+    changed = true
+    return { ...entry, document }
+  })
+  return changed ? next : [...diagrams]
 }
 
 /**
@@ -538,22 +875,69 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
   const autoLayout = options.autoLayout ?? true
   const storage =
     options.storage === undefined ? resolveDefaultStorage() : options.storage
-  const storageKey = options.storageKey ?? STORAGE_KEY
+  const storageKey = options.storageKey ?? PROJECTS_STORAGE_KEY
+  const legacyKeysEnabled = options.storageKey === undefined
   let layoutRequestId = 0
 
-  const loadedDocument = loadInitialDocument(options, storage, storageKey)
-  const prepared = repairSwitchConvergence(loadedDocument)
-  const initialStructure = prepared.structure
-  const initialDocument = fitDocumentNodesToLabels(
-    prepared.document,
-    switchOptionCounts(initialStructure.switches ?? {}),
+  const loaded = loadInitialProjects(
+    options,
+    storage,
+    storageKey,
+    legacyKeysEnabled,
   )
+  const initialProjects = loaded.projects
+  const initialActiveProjectId = loaded.activeProjectId
+  const initialActiveProject = loaded.activeProject
+  const initialStructure = initialActiveProject.structure
+  const initialDocument = initialActiveProject.activeEntry.document
+  const initialDiagrams = initialActiveProject.project.diagrams
+  const initialActiveDiagramId = initialActiveProject.activeEntry.id
 
   const store = create<DiagramStoreState>((set, get) => {
+    const histories = new Map<
+      string,
+      Map<string, { past: DiagramDocument[]; future: DiagramDocument[] }>
+    >()
+
+    const saveHistory = (
+      projectId: string,
+      diagramId: string,
+      past: readonly DiagramDocument[],
+      future: readonly DiagramDocument[],
+    ): void => {
+      let projectHistories = histories.get(projectId)
+      if (!projectHistories) {
+        projectHistories = new Map()
+        histories.set(projectId, projectHistories)
+      }
+      projectHistories.set(diagramId, {
+        past: [...past],
+        future: [...future],
+      })
+    }
+
+    const readHistory = (
+      projectId: string,
+      diagramId: string,
+    ): { past: DiagramDocument[]; future: DiagramDocument[] } =>
+      histories.get(projectId)?.get(diagramId) ?? { past: [], future: [] }
+
     const commit = (nextDocument: DiagramDocument, overrides: CommitOverrides = {}): void => {
       const previous = get()
+      const diagrams = replaceDiagramDocument(
+        previous.diagrams,
+        previous.activeDiagramId,
+        nextDocument,
+      )
       set({
         document: nextDocument,
+        diagrams,
+        projects: replaceProjectContent(
+          previous.projects,
+          previous.activeProjectId,
+          diagrams,
+          previous.activeDiagramId,
+        ),
         branches: overrides.branches ?? previous.branches,
         loops: overrides.loops ?? previous.loops,
         switches: overrides.switches ?? previous.switches,
@@ -573,8 +957,107 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
       }
     }
 
+    const applyActiveDiagram = (
+      entry: WorkspaceDiagramEntry,
+      allDiagrams: readonly WorkspaceDiagramEntry[],
+      options: { saveCurrent?: boolean } = {},
+    ): void => {
+      const state = get()
+      if (options.saveCurrent !== false) {
+        saveHistory(
+          state.activeProjectId,
+          state.activeDiagramId,
+          state.past,
+          state.future,
+        )
+      }
+      const prepared = prepareLoadedDocument(entry.document)
+      const diagrams = replaceDiagramDocument(
+        allDiagrams,
+        entry.id,
+        prepared.document,
+      )
+      const history = readHistory(state.activeProjectId, entry.id)
+      const structure = prepared.structure
+      layoutRequestId += 1
+      set({
+        projects: replaceProjectContent(
+          state.projects,
+          state.activeProjectId,
+          diagrams,
+          entry.id,
+        ),
+        diagrams,
+        activeDiagramId: entry.id,
+        document: prepared.document,
+        branches: structure.branches,
+        loops: structure.loops ?? {},
+        switches: structure.switches ?? {},
+        extraEdges: structure.extraEdges,
+        layout: null,
+        layoutStatus: 'idle',
+        layoutError: null,
+        selectedNodeId: null,
+        past: history.past,
+        future: history.future,
+      })
+      if (autoLayout && prepared.document.nodes.length > 0) {
+        void get().recalculateLayout()
+      }
+    }
+
+    const switchToProject = (
+      project: WorkspaceProject,
+      options: {
+        saveCurrent?: boolean
+        projects?: readonly WorkspaceProject[]
+      } = {},
+    ): void => {
+      const state = get()
+      if (options.saveCurrent !== false) {
+        saveHistory(
+          state.activeProjectId,
+          state.activeDiagramId,
+          state.past,
+          state.future,
+        )
+      }
+      const prepared = prepareWorkspaceProject(project)
+      const baseProjects = options.projects ?? state.projects
+      const projects = baseProjects.map((candidate) =>
+        candidate.id === prepared.project.id ? prepared.project : candidate,
+      )
+      const activeEntry = prepared.activeEntry
+      const history = readHistory(prepared.project.id, activeEntry.id)
+      layoutRequestId += 1
+      set({
+        projects,
+        activeProjectId: prepared.project.id,
+        diagrams: prepared.project.diagrams,
+        activeDiagramId: activeEntry.id,
+        document: activeEntry.document,
+        branches: prepared.structure.branches,
+        loops: prepared.structure.loops ?? {},
+        switches: prepared.structure.switches ?? {},
+        extraEdges: prepared.structure.extraEdges,
+        layout: null,
+        layoutStatus: 'idle',
+        layoutError: null,
+        selectedNodeId: null,
+        past: history.past,
+        future: history.future,
+      })
+      if (autoLayout && activeEntry.document.nodes.length > 0) {
+        void get().recalculateLayout()
+      }
+    }
+
     return {
       document: initialDocument,
+      projects: initialProjects,
+      activeProjectId: initialActiveProjectId,
+      diagrams: initialDiagrams,
+      activeDiagramId: initialActiveDiagramId,
       branches: initialStructure.branches,
       loops: initialStructure.loops ?? {},
       switches: initialStructure.switches ?? {},
@@ -585,6 +1068,398 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
       selectedNodeId: null,
       past: [],
       future: [],
+
+      createProject: (input = {}) => {
+        const state = get()
+        const id = nextProjectId(state.projects)
+        const requestedName = input.name?.trim()
+        const name = requestedName
+          ? uniqueProjectName(state.projects, requestedName)
+          : nextProjectName(state.projects)
+        const diagramId = nextDiagramId([])
+        const requestedDiagramTitle = input.diagramTitle?.trim()
+        const diagramTitle = requestedDiagramTitle || nextDiagramTitle([])
+        const project: WorkspaceProject = {
+          id,
+          name,
+          activeDiagramId: diagramId,
+          diagrams: [
+            {
+              id: diagramId,
+              document: createBlankDiagramDocument(diagramTitle),
+            },
+          ],
+        }
+        if (input.activate === false) {
+          set({ projects: [...state.projects, project] })
+        } else {
+          switchToProject(project, {
+            projects: [...state.projects, project],
+          })
+        }
+        return id
+      },
+
+      selectProject: (projectId) => {
+        const state = get()
+        if (projectId === state.activeProjectId) {
+          return state.projects.some((project) => project.id === projectId)
+        }
+        const project = state.projects.find(
+          (candidate) => candidate.id === projectId,
+        )
+        if (!project) {
+          return false
+        }
+        switchToProject(project)
+        return true
+      },
+
+      renameProject: (projectId, name) => {
+        const state = get()
+        const nextName = name.trim()
+        if (nextName.length === 0) {
+          return false
+        }
+        const project = state.projects.find(
+          (candidate) => candidate.id === projectId,
+        )
+        if (!project) {
+          return false
+        }
+        if (project.name === nextName) {
+          return true
+        }
+        set({
+          projects: state.projects.map((candidate) =>
+            candidate.id === projectId
+              ? { ...candidate, name: nextName }
+              : candidate,
+          ),
+        })
+        return true
+      },
+
+      deleteProject: (projectId) => {
+        const state = get()
+        if (state.projects.length <= 1) {
+          return false
+        }
+        const index = state.projects.findIndex(
+          (project) => project.id === projectId,
+        )
+        if (index === -1) {
+          return false
+        }
+        const remaining = state.projects.filter(
+          (project) => project.id !== projectId,
+        )
+        histories.delete(projectId)
+        if (projectId === state.activeProjectId) {
+          const nextProject = remaining[Math.min(index, remaining.length - 1)]
+          switchToProject(nextProject, {
+            saveCurrent: false,
+            projects: remaining,
+          })
+          return true
+        }
+        set({ projects: remaining })
+        return true
+      },
+
+      exportProjectsJson: (pretty = true) => {
+        const state = get()
+        const diagrams = replaceDiagramDocument(
+          state.diagrams,
+          state.activeDiagramId,
+          state.document,
+        )
+        const projects = replaceProjectContent(
+          state.projects,
+          state.activeProjectId,
+          diagrams,
+          state.activeDiagramId,
+        )
+        const snapshot = createProjectsSnapshot(projects, state.activeProjectId)
+        return JSON.stringify(snapshot, null, pretty ? 2 : 0)
+      },
+
+      createDiagram: (input = {}) => {
+        const state = get()
+        const id = nextDiagramId(state.diagrams)
+        const requestedTitle = input.title?.trim()
+        const title = requestedTitle
+          ? uniqueDiagramTitle(state.diagrams, requestedTitle)
+          : nextDiagramTitle(state.diagrams)
+        const direction = state.document.meta.direction
+        const theme = resolveThemeId(state.document.meta.theme) ?? DEFAULT_THEME_ID
+        const entry: WorkspaceDiagramEntry = {
+          id,
+          document: createBlankDiagramDocument(title, direction, theme),
+        }
+        const diagrams = [...state.diagrams, entry]
+        if (input.activate === false) {
+          set({
+            diagrams,
+            projects: replaceProjectContent(
+              state.projects,
+              state.activeProjectId,
+              diagrams,
+              state.activeDiagramId,
+            ),
+          })
+        } else {
+          applyActiveDiagram(entry, diagrams)
+        }
+        return id
+      },
+
+      selectDiagram: (diagramId) => {
+        const state = get()
+        if (diagramId === state.activeDiagramId) {
+          return state.diagrams.some((entry) => entry.id === diagramId)
+        }
+        const entry = state.diagrams.find((candidate) => candidate.id === diagramId)
+        if (!entry) {
+          return false
+        }
+        applyActiveDiagram(entry, state.diagrams)
+        return true
+      },
+
+      duplicateDiagram: (input = {}) => {
+        const state = get()
+        const sourceId = input.diagramId ?? state.activeDiagramId
+        const source = state.diagrams.find((entry) => entry.id === sourceId)
+        if (!source) {
+          return null
+        }
+        const sourceDocument =
+          sourceId === state.activeDiagramId ? state.document : source.document
+        const id = nextDiagramId(state.diagrams)
+        const title = nextCopyTitle(state.diagrams, sourceDocument.meta.title)
+        const entry: WorkspaceDiagramEntry = {
+          id,
+          document: cloneDocument({
+            ...sourceDocument,
+            meta: { ...sourceDocument.meta, title },
+          }),
+        }
+        const diagrams = [...state.diagrams, entry]
+        if (input.activate === false) {
+          set({
+            diagrams,
+            projects: replaceProjectContent(
+              state.projects,
+              state.activeProjectId,
+              diagrams,
+              state.activeDiagramId,
+            ),
+          })
+        } else {
+          applyActiveDiagram(entry, diagrams)
+        }
+        return id
+      },
+
+      deleteDiagram: (diagramId) => {
+        const state = get()
+        if (state.diagrams.length <= 1) {
+          return false
+        }
+        const index = state.diagrams.findIndex((entry) => entry.id === diagramId)
+        if (index === -1) {
+          return false
+        }
+        const projectId = state.activeProjectId
+        const remainingRaw = state.diagrams.filter((entry) => entry.id !== diagramId)
+        const validIds = new Set(remainingRaw.map((entry) => entry.id))
+        const remaining = remainingRaw.map((entry) => {
+          const sanitized = sanitizeSubprocessLinks(entry.document, validIds, entry.id)
+          return sanitized === entry.document ? entry : { ...entry, document: sanitized }
+        })
+        const sanitizeHistory = (
+          documents: readonly DiagramDocument[],
+          selfId: string,
+        ): DiagramDocument[] =>
+          documents.map((document) => sanitizeSubprocessLinks(document, validIds, selfId))
+        const projectHistories = histories.get(projectId) ?? new Map<
+          string,
+          { past: DiagramDocument[]; future: DiagramDocument[] }
+        >()
+        for (const [entryId, history] of projectHistories) {
+          if (entryId === diagramId) {
+            continue
+          }
+          projectHistories.set(entryId, {
+            past: sanitizeHistory(history.past, entryId),
+            future: sanitizeHistory(history.future, entryId),
+          })
+        }
+        projectHistories.delete(diagramId)
+        if (projectHistories.size > 0) {
+          histories.set(projectId, projectHistories)
+        }
+
+        if (diagramId === state.activeDiagramId) {
+          const nextEntry = remaining[Math.min(index, remaining.length - 1)]
+          applyActiveDiagram(nextEntry, remaining, { saveCurrent: false })
+          return true
+        }
+
+        const activeEntry = remaining.find(
+          (entry) => entry.id === state.activeDiagramId,
+        )!
+        const sanitizedPast = sanitizeHistory(state.past, state.activeDiagramId)
+        const sanitizedFuture = sanitizeHistory(state.future, state.activeDiagramId)
+        saveHistory(
+          projectId,
+          state.activeDiagramId,
+          sanitizedPast,
+          sanitizedFuture,
+        )
+        const projects = replaceProjectContent(
+          state.projects,
+          projectId,
+          remaining,
+          state.activeDiagramId,
+        )
+        if (activeEntry.document !== state.document) {
+          const structure = extractFlowStructure(activeEntry.document)
+          set({
+            diagrams: remaining,
+            projects,
+            document: activeEntry.document,
+            branches: structure.branches,
+            loops: structure.loops ?? {},
+            switches: structure.switches ?? {},
+            extraEdges: structure.extraEdges,
+            past: sanitizedPast,
+            future: sanitizedFuture,
+          })
+        } else {
+          set({
+            diagrams: remaining,
+            projects,
+            past: sanitizedPast,
+            future: sanitizedFuture,
+          })
+        }
+        return true
+      },
+
+      linkSubprocess: (nodeId, diagramId) => {
+        const state = get()
+        const node = state.document.nodes.find((candidate) => candidate.id === nodeId)
+        if (!node || node.type !== SUBPROCESS_SHAPE_TYPE) {
+          return false
+        }
+        if (diagramId === null) {
+          if (node.subprocessId === undefined) {
+            return true
+          }
+          commit({
+            ...state.document,
+            nodes: state.document.nodes.map((candidate) =>
+              candidate.id === nodeId ? withoutSubprocessId(candidate) : candidate,
+            ),
+          })
+          return true
+        }
+        if (
+          diagramId === state.activeDiagramId ||
+          !state.diagrams.some((entry) => entry.id === diagramId)
+        ) {
+          return false
+        }
+        if (node.subprocessId === diagramId) {
+          return true
+        }
+        commit({
+          ...state.document,
+          nodes: state.document.nodes.map((candidate) =>
+            candidate.id === nodeId
+              ? { ...candidate, subprocessId: diagramId }
+              : candidate,
+          ),
+        })
+        return true
+      },
+
+      createSubprocessDiagram: (nodeId) => {
+        const state = get()
+        const node = state.document.nodes.find((candidate) => candidate.id === nodeId)
+        if (!node || node.type !== SUBPROCESS_SHAPE_TYPE) {
+          return null
+        }
+        if (
+          node.subprocessId &&
+          node.subprocessId !== state.activeDiagramId &&
+          state.diagrams.some((entry) => entry.id === node.subprocessId)
+        ) {
+          return node.subprocessId
+        }
+        const requestedTitle = node.label.replace(/\s+/g, ' ').trim() || 'Subproceso'
+        const title = uniqueDiagramTitle(state.diagrams, requestedTitle)
+        const direction = state.document.meta.direction
+        const theme = resolveThemeId(state.document.meta.theme) ?? DEFAULT_THEME_ID
+        const id = nextDiagramId(state.diagrams)
+        const entry: WorkspaceDiagramEntry = {
+          id,
+          document: createBlankDiagramDocument(title, direction, theme),
+        }
+        const nextDocument: DiagramDocument = {
+          ...state.document,
+          nodes: state.document.nodes.map((candidate) =>
+            candidate.id === nodeId
+              ? { ...candidate, subprocessId: id }
+              : candidate,
+          ),
+        }
+        const diagrams = replaceDiagramDocument(
+          [...state.diagrams, entry],
+          state.activeDiagramId,
+          nextDocument,
+        )
+        set({
+          diagrams,
+          projects: replaceProjectContent(
+            state.projects,
+            state.activeProjectId,
+            diagrams,
+            state.activeDiagramId,
+          ),
+          document: nextDocument,
+          past: [...state.past, state.document].slice(-HISTORY_LIMIT),
+          future: [],
+        })
+        return id
+      },
+
+      openSubprocess: (nodeId) => {
+        const state = get()
+        const node = state.document.nodes.find((candidate) => candidate.id === nodeId)
+        if (
+          !node ||
+          node.type !== SUBPROCESS_SHAPE_TYPE ||
+          !node.subprocessId ||
+          node.subprocessId === state.activeDiagramId
+        ) {
+          return false
+        }
+        return get().selectDiagram(node.subprocessId)
+      },
+
+      exportWorkspaceJson: (pretty = true) => {
+        const state = get()
+        const diagrams = replaceDiagramDocument(
+          state.diagrams,
+          state.activeDiagramId,
+          state.document,
+        )
+        const snapshot = createWorkspaceSnapshot(diagrams, state.activeDiagramId)
+        return JSON.stringify(snapshot, null, pretty ? 2 : 0)
+      },
 
       addStep: (input = {}) => {
         const state = get()
@@ -716,7 +1591,9 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           candidate.id === nodeId
             ? fitNodeToLabel(
                 {
-                  ...candidate,
+                  ...(type === SUBPROCESS_SHAPE_TYPE
+                    ? candidate
+                    : withoutSubprocessId(candidate)),
                   type,
                   width: shape.defaultWidth,
                   height: shape.defaultHeight,
@@ -1419,6 +2296,91 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
           return { ok: false, errors: [`JSON inválido: ${detail}`] }
         }
 
+        if (isProjectsSnapshotPayload(parsed)) {
+          const projectsValidation = safeValidateProjectsSnapshot(parsed)
+          if (!projectsValidation.success) {
+            return {
+              ok: false,
+              errors: formatValidationIssues(projectsValidation.error),
+            }
+          }
+          const importedProjects = prepareProjectsSnapshot(projectsValidation.data)
+          histories.clear()
+          layoutRequestId += 1
+          set({
+            projects: importedProjects.projects,
+            activeProjectId: importedProjects.activeProjectId,
+            diagrams: importedProjects.activeProject.project.diagrams,
+            activeDiagramId: importedProjects.activeProject.activeEntry.id,
+            document: importedProjects.activeProject.activeEntry.document,
+            branches: importedProjects.activeProject.structure.branches,
+            loops: importedProjects.activeProject.structure.loops ?? {},
+            switches: importedProjects.activeProject.structure.switches ?? {},
+            extraEdges: importedProjects.activeProject.structure.extraEdges,
+            selectedNodeId: null,
+            layout: null,
+            layoutStatus: 'idle',
+            layoutError: null,
+            past: [],
+            future: [],
+          })
+          if (
+            autoLayout &&
+            importedProjects.activeProject.activeEntry.document.nodes.length > 0
+          ) {
+            void get().recalculateLayout()
+          }
+          return { ok: true, errors: [] }
+        }
+
+        if (isWorkspaceSnapshotPayload(parsed)) {
+          const workspaceValidation = safeValidateWorkspaceSnapshot(parsed)
+          if (!workspaceValidation.success) {
+            return {
+              ok: false,
+              errors: formatValidationIssues(workspaceValidation.error),
+            }
+          }
+          const state = get()
+          const activeProject = state.projects.find(
+            (project) => project.id === state.activeProjectId,
+          )
+          const prepared = prepareWorkspaceProject(
+            createWorkspaceProject(
+              state.activeProjectId,
+              activeProject?.name ?? DEFAULT_PROJECT_NAME,
+              workspaceValidation.data.diagrams,
+              workspaceValidation.data.activeDiagramId,
+            ),
+          )
+          histories.delete(state.activeProjectId)
+          layoutRequestId += 1
+          set({
+            projects: state.projects.map((project) =>
+              project.id === state.activeProjectId
+                ? prepared.project
+                : project,
+            ),
+            diagrams: prepared.project.diagrams,
+            activeDiagramId: prepared.activeEntry.id,
+            document: prepared.activeEntry.document,
+            branches: prepared.structure.branches,
+            loops: prepared.structure.loops ?? {},
+            switches: prepared.structure.switches ?? {},
+            extraEdges: prepared.structure.extraEdges,
+            selectedNodeId: null,
+            layout: null,
+            layoutStatus: 'idle',
+            layoutError: null,
+            past: [],
+            future: [],
+          })
+          if (autoLayout && prepared.activeEntry.document.nodes.length > 0) {
+            void get().recalculateLayout()
+          }
+          return { ok: true, errors: [] }
+        }
+
         const validation = safeValidateDiagramDocument(parsed)
         if (!validation.success) {
           return { ok: false, errors: formatValidationIssues(validation.error) }
@@ -1426,9 +2388,19 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
 
         const baseDocument = fitDocumentNodesToLabels(normalizeDocumentOrders(validation.data))
         const repaired = repairSwitchConvergence(baseDocument)
-        const structure = repaired.structure
-        const imported = fitDocumentNodesToLabels(
+        const state = get()
+        const validIds = new Set(state.diagrams.map((entry) => entry.id))
+        const sanitized = sanitizeSubprocessLinks(
           repaired.document,
+          validIds,
+          state.activeDiagramId,
+        )
+        const structure =
+          sanitized === repaired.document
+            ? repaired.structure
+            : extractFlowStructure(sanitized)
+        const imported = fitDocumentNodesToLabels(
+          sanitized,
           switchOptionCounts(structure.switches ?? {}),
         )
         commit(imported, {
@@ -1447,18 +2419,36 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
 
       undo: () => {
         const state = get()
-        const previous = state.past[state.past.length - 1]
-        if (!previous) {
+        const candidate = state.past[state.past.length - 1]
+        if (!candidate) {
           return
         }
+        const validIds = new Set(state.diagrams.map((entry) => entry.id))
+        const previous = sanitizeSubprocessLinks(
+          candidate,
+          validIds,
+          state.activeDiagramId,
+        )
         const structure = extractFlowStructure(previous)
         const selectedNodeId =
           state.selectedNodeId &&
           previous.nodes.some((node) => node.id === state.selectedNodeId)
             ? state.selectedNodeId
             : null
+        const diagrams = replaceDiagramDocument(
+          state.diagrams,
+          state.activeDiagramId,
+          previous,
+        )
         set({
           document: previous,
+          diagrams,
+          projects: replaceProjectContent(
+            state.projects,
+            state.activeProjectId,
+            diagrams,
+            state.activeDiagramId,
+          ),
           branches: structure.branches,
           loops: structure.loops ?? {},
           switches: structure.switches ?? {},
@@ -1472,17 +2462,35 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
 
       redo: () => {
         const state = get()
-        const next = state.future[0]
-        if (!next) {
+        const candidate = state.future[0]
+        if (!candidate) {
           return
         }
+        const validIds = new Set(state.diagrams.map((entry) => entry.id))
+        const next = sanitizeSubprocessLinks(
+          candidate,
+          validIds,
+          state.activeDiagramId,
+        )
         const structure = extractFlowStructure(next)
         const selectedNodeId =
           state.selectedNodeId && next.nodes.some((node) => node.id === state.selectedNodeId)
             ? state.selectedNodeId
             : null
+        const diagrams = replaceDiagramDocument(
+          state.diagrams,
+          state.activeDiagramId,
+          next,
+        )
         set({
           document: next,
+          diagrams,
+          projects: replaceProjectContent(
+            state.projects,
+            state.activeProjectId,
+            diagrams,
+            state.activeDiagramId,
+          ),
           branches: structure.branches,
           loops: structure.loops ?? {},
           switches: structure.switches ?? {},
@@ -1512,12 +2520,16 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
 
       recalculateLayout: async () => {
         const requestId = ++layoutRequestId
+        const activeDiagramId = get().activeDiagramId
         const document = get().document
         set({ layoutStatus: 'layouting', layoutError: null })
 
         try {
           const result = await engine.layout(document)
-          if (requestId !== layoutRequestId) {
+          if (
+            requestId !== layoutRequestId ||
+            get().activeDiagramId !== activeDiagramId
+          ) {
             return null
           }
 
@@ -1547,12 +2559,32 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
             }
           })
 
+          const nextDocument = positionsChanged
+            ? { ...currentDocument, nodes }
+            : currentDocument
+          const currentState = get()
+          const diagrams = positionsChanged
+            ? replaceDiagramDocument(
+                currentState.diagrams,
+                activeDiagramId,
+                nextDocument,
+              )
+            : currentState.diagrams
           set({
             layout: result,
             layoutStatus: 'ready',
             layoutError: null,
             ...(positionsChanged
-              ? { document: { ...currentDocument, nodes } }
+              ? {
+                  document: nextDocument,
+                  diagrams,
+                  projects: replaceProjectContent(
+                    currentState.projects,
+                    currentState.activeProjectId,
+                    diagrams,
+                    activeDiagramId,
+                  ),
+                }
               : {}),
           })
           return result
@@ -1571,16 +2603,57 @@ export function createDiagramStore(options: DiagramStoreOptions = {}): DiagramSt
   })
 
   if (storage) {
+    const persistState = (state: DiagramStoreState): void => {
+      const diagrams = replaceDiagramDocument(
+        state.diagrams,
+        state.activeDiagramId,
+        state.document,
+      )
+      const projects = replaceProjectContent(
+        state.projects,
+        state.activeProjectId,
+        diagrams,
+        state.activeDiagramId,
+      )
+      const projectsSnapshot = createProjectsSnapshot(
+        projects,
+        state.activeProjectId,
+      )
+      storage.setItem(storageKey, JSON.stringify(projectsSnapshot))
+      if (legacyKeysEnabled) {
+        // Respaldo legible por versiones anteriores con el proyecto activo.
+        const workspaceSnapshot = createWorkspaceSnapshot(
+          diagrams,
+          state.activeDiagramId,
+        )
+        storage.setItem(STORAGE_KEY, JSON.stringify(workspaceSnapshot))
+      }
+    }
+
     store.subscribe((state, previous) => {
-      if (state.document === previous.document) {
+      if (
+        state.document === previous.document &&
+        state.diagrams === previous.diagrams &&
+        state.activeDiagramId === previous.activeDiagramId &&
+        state.projects === previous.projects &&
+        state.activeProjectId === previous.activeProjectId
+      ) {
         return
       }
       try {
-        storage.setItem(storageKey, JSON.stringify(state.document))
+        persistState(state)
       } catch {
         // Cuota agotada o almacenamiento deshabilitado: se mantiene el estado en memoria.
       }
     })
+
+    if (loaded.migratedFromLegacy) {
+      try {
+        persistState(store.getState())
+      } catch {
+        // Sin cuota para migrar: el estado migrado sigue disponible en memoria.
+      }
+    }
   }
 
   if (autoLayout && initialDocument.nodes.length > 0) {

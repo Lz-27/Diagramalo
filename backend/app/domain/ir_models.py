@@ -53,6 +53,7 @@ class DiagramNode(BaseModel):
     width: float = Field(gt=0, allow_inf_nan=False)
     height: float = Field(gt=0, allow_inf_nan=False)
     style: NodeStyle | None = None
+    subprocess_id: str | None = Field(default=None, alias="subprocessId", min_length=1)
 
 
 class DiagramEdge(BaseModel):

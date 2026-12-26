@@ -250,6 +250,69 @@ describe('ElkLayoutEngine', () => {
     }
   })
 
+  it('centra el conector de convergencia y la continuación bajo la decisión', async () => {
+    const makeNode = (
+      id: string,
+      order: number,
+      type: DiagramNode['type'],
+      label: string,
+      width: number,
+      height: number,
+    ): DiagramNode => ({ id, order, type, label, x: 0, y: 0, width, height })
+    const document = diagramDocumentSchema.parse({
+      meta: { title: 'Decisión', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+      nodes: [
+        makeNode('node_1', 0, 'terminator', 'Inicio', 160, 56),
+        makeNode('node_2', 1, 'process', 'Contraseña = ""', 180, 64),
+        makeNode('node_3', 2, 'data', 'Contraseña', 180, 64),
+        makeNode('node_4', 3, 'decision', 'Contraseña == "1234"', 268, 96),
+        makeNode('node_5', 4, 'alternate_process', 'Contraseña Correcta', 196, 64),
+        makeNode('node_6', 5, 'alternate_process', 'Contraseña Incorrecta', 212, 64),
+        makeNode('node_7', 6, 'connector', '', 52, 52),
+        makeNode('node_8', 7, 'terminator', 'Fin', 160, 56),
+      ],
+      edges: [
+        { id: 'edge_1_2', source: 'node_1', target: 'node_2', sourceHandle: 'bottom', targetHandle: 'top' },
+        { id: 'edge_2_3', source: 'node_2', target: 'node_3', sourceHandle: 'bottom', targetHandle: 'top' },
+        { id: 'edge_3_4', source: 'node_3', target: 'node_4', sourceHandle: 'bottom', targetHandle: 'top' },
+        { id: 'edge_4_5', source: 'node_4', target: 'node_5', sourceHandle: 'bottom', targetHandle: 'top', label: 'Sí' },
+        { id: 'edge_4_6', source: 'node_4', target: 'node_6', sourceHandle: 'bottom', targetHandle: 'top', label: 'No' },
+        { id: 'edge_5_7', source: 'node_5', target: 'node_7', sourceHandle: 'bottom', targetHandle: 'top' },
+        { id: 'edge_6_7', source: 'node_6', target: 'node_7', sourceHandle: 'bottom', targetHandle: 'top' },
+        { id: 'edge_7_8', source: 'node_7', target: 'node_8', sourceHandle: 'bottom', targetHandle: 'top' },
+      ],
+    })
+
+    const layout = await new ElkLayoutEngine().layout(document)
+    const nodesById = new Map(layout.nodes.map((node) => [node.id, node]))
+    const centerX = (id: string) => {
+      const node = nodesById.get(id)!
+      return node.x + node.width / 2
+    }
+
+    const decisionCenter = centerX('node_4')
+    for (const id of ['node_1', 'node_2', 'node_3', 'node_7', 'node_8']) {
+      expect(centerX(id)).toBeCloseTo(decisionCenter, 0)
+    }
+
+    // Las ramas quedan equilibradas a ambos lados del eje y el conector ocupa
+    // el centro de la secuencia, no el centro de una sola rama.
+    const leftBranch = nodesById.get('node_5')!
+    const rightBranch = nodesById.get('node_6')!
+    expect(leftBranch.x + leftBranch.width).toBeLessThan(rightBranch.x)
+    expect(
+      (centerX('node_5') + centerX('node_6')) / 2,
+    ).toBeCloseTo(decisionCenter, 0)
+    expect(centerX('node_7')).toBeCloseTo(decisionCenter, 0)
+    expect(centerX('node_8')).toBeCloseTo(decisionCenter, 0)
+    expect(centerX('node_7')).not.toBeCloseTo(centerX('node_5'), 0)
+
+    for (const route of layout.edgeRoutes) {
+      expectOrthogonalPolyline(route.points)
+      expectPointOnPolyline(route.labelPoint, route.points)
+    }
+  })
+
   it('devuelve un layout vacío para un documento sin nodos', async () => {
     const engine = new ElkLayoutEngine()
     const layout = await engine.layout(emptyDocument())

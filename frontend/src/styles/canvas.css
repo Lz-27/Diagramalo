@@ -226,6 +226,25 @@
   color: #ffffff;
 }
 
+.flow-node__subprocess-badge {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid #9b86d1;
+  border-radius: 50%;
+  background: #f4effd;
+  color: #5b3fa6;
+  font-size: 10px;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgb(20 33 61 / 18%);
+}
+
 .flow-node__handle {
   width: 1px !important;
   height: 1px !important;

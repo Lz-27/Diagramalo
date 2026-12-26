@@ -1,0 +1,129 @@
+/* Controles de subproceso en la tarjeta de un paso predefinido. */
+
+.subprocess-link {
+  margin-top: 8px;
+  padding: 8px 9px 9px;
+  border: 1px solid #c7b8e8;
+  border-radius: 7px;
+  background: #f7f4ff;
+}
+
+.subprocess-link__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: #5b3fa6;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.subprocess-link__head i {
+  font-size: 12px;
+}
+
+.subprocess-link__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.subprocess-link__field {
+  min-width: 0;
+  margin: 0;
+}
+
+.subprocess-link .subprocess-link__select {
+  height: 30px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  border-color: #c7b8e8;
+  background-color: #ffffff;
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.subprocess-link .subprocess-link__select:hover {
+  border-color: #9b86d1;
+}
+
+.subprocess-link .subprocess-link__select:focus {
+  border-color: #6d4fc4;
+  box-shadow: 0 0 0 3px rgb(109 79 196 / 15%);
+}
+
+.btn.subprocess-link__open,
+.btn.subprocess-link__create {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.btn.subprocess-link__open {
+  border: 1px solid #b8a5e3;
+  background: #ffffff;
+  color: #4a3390;
+}
+
+.btn.subprocess-link__open:hover {
+  border-color: #8e74cf;
+  background: #efe9fb;
+  color: #3d2a78;
+}
+
+.btn.subprocess-link__create {
+  border: 1px solid #b8a5e3;
+  background: #5b3fa6;
+  color: #ffffff;
+}
+
+.btn.subprocess-link__create:hover {
+  border-color: #4a3390;
+  background: #4a3390;
+  color: #ffffff;
+}
+
+.btn.subprocess-link__open:focus-visible,
+.btn.subprocess-link__create:focus-visible {
+  outline: 2px solid #6d4fc4;
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+.subprocess-link__hint {
+  margin: 7px 0 0;
+  color: #5d5175;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.subprocess-link__hint i {
+  margin-right: 3px;
+  color: #7a64b8;
+}
+
+.subprocess-link__hint strong {
+  color: #4a3390;
+  font-weight: 700;
+}
+
+.subprocess-link__hint--warning {
+  color: #8a5a12;
+}
+
+.subprocess-link__hint--warning i {
+  color: #b06e12;
+}

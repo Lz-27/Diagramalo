@@ -40,6 +40,8 @@ export const diagramNodeSchema = z.object({
   width: z.number().positive(),
   height: z.number().positive(),
   style: nodeStyleSchema.nullish(),
+  /** Diagrama del proyecto que ejecuta este paso como subproceso (`predefined_process`). */
+  subprocessId: z.string().min(1).optional(),
 })
 
 export const diagramEdgeSchema = z.object({
