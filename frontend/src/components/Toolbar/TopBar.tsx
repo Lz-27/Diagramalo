@@ -4,6 +4,10 @@ import {
   type ChangeEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
+import {
+  isProjectsSnapshotPayload,
+  isWorkspaceSnapshotPayload,
+} from '../../domain/workspace.ts'
 import { THEME_IDS, THEMES } from '../../domain/themes.ts'
 import {
   downloadBlob,
@@ -117,30 +121,50 @@ export function TopBar({ pushToast }: TopBarProps) {
       const text = await file.text()
       const result = importJson(text)
       if (result.ok) {
-        let isWorkspaceFile = false
+        let importedKind: 'projects' | 'workspace' | 'diagram' = 'diagram'
         try {
           const parsed: unknown = JSON.parse(text)
-          isWorkspaceFile =
-            typeof parsed === 'object' &&
-            parsed !== null &&
-            Array.isArray((parsed as { diagrams?: unknown }).diagrams)
+          if (isProjectsSnapshotPayload(parsed)) {
+            importedKind = 'projects'
+          } else if (isWorkspaceSnapshotPayload(parsed)) {
+            importedKind = 'workspace'
+          }
         } catch {
-          isWorkspaceFile = false
+          importedKind = 'diagram'
         }
-        if (isWorkspaceFile) {
-          const state = useDiagramStore.getState()
+        const state = useDiagramStore.getState()
+        if (importedKind === 'projects') {
+          const projectCount = state.projects.length
+          const diagramCount = state.projects.reduce(
+            (total, project) => total + project.diagrams.length,
+            0,
+          )
+          pushToast(
+            'success',
+            'Proyectos importados',
+            `Se cargaron ${projectCount} ${
+              projectCount === 1 ? 'proyecto' : 'proyectos'
+            } con ${diagramCount} ${
+              diagramCount === 1 ? 'diagrama' : 'diagramas'
+            } desde ${file.name}.`,
+          )
+        } else if (importedKind === 'workspace') {
           const count = state.diagrams.length
           pushToast(
             'success',
             'Proyecto importado',
-            `Se cargaron ${count} ${count === 1 ? 'diagrama' : 'diagramas'} y sus enlaces de subproceso desde ${file.name}.`,
+            `Se cargaron ${count} ${
+              count === 1 ? 'diagrama' : 'diagramas'
+            } y sus enlaces de subproceso en el proyecto activo desde ${file.name}.`,
           )
         } else {
-          const count = useDiagramStore.getState().document.nodes.length
+          const count = state.document.nodes.length
           pushToast(
             'success',
             'Diagrama importado',
-            `Se cargaron ${count} ${count === 1 ? 'paso' : 'pasos'} desde ${file.name}.`,
+            `Se cargaron ${count} ${
+              count === 1 ? 'paso' : 'pasos'
+            } en el diagrama activo desde ${file.name}.`,
           )
         }
         return
@@ -188,7 +212,9 @@ export function TopBar({ pushToast }: TopBarProps) {
       pushToast(
         'success',
         'Proyecto exportado',
-        `Archivo descargado: ${filename} (${count} ${count === 1 ? 'diagrama' : 'diagramas'}).`,
+        `Archivo descargado: ${filename} (${count} ${
+          count === 1 ? 'diagrama' : 'diagramas'
+        } del proyecto activo).`,
       )
     } catch (error) {
       pushToast(
@@ -382,7 +408,7 @@ export function TopBar({ pushToast }: TopBarProps) {
           type="button"
           className="btn tb-btn tb-btn--project"
           aria-label="Exportar proyecto completo (JSON)"
-          title="Descargar todos los diagramas del proyecto y sus enlaces de subproceso"
+          title="Descargar todos los diagramas del proyecto activo y sus enlaces de subproceso"
           onClick={handleExportWorkspaceJson}
         >
           <i className="bi bi-boxes" aria-hidden="true"></i>
