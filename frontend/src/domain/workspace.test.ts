@@ -2,12 +2,18 @@ import { describe, expect, it } from 'vitest'
 import { createDemoTemplate } from './demoTemplate.ts'
 import { diagramDocumentSchema, type DiagramDocument, type DiagramNode } from './ir.ts'
 import {
+  PROJECTS_VERSION,
   buildSubprocessTrail,
   collectSubprocessParents,
   collectSubprocessTargetIds,
   createBlankDiagramDocument,
+  createProjectsSnapshot,
+  createWorkspaceProject,
   createWorkspaceSnapshot,
+  isProjectsSnapshotPayload,
   isWorkspaceSnapshotPayload,
+  replaceProjectContent,
+  safeValidateProjectsSnapshot,
   safeValidateWorkspaceSnapshot,
   sanitizeSubprocessLinks,
   type WorkspaceDiagramEntry,
@@ -89,6 +95,119 @@ describe('workspace.ts', () => {
     expect(missingActive.success).toBe(false)
 
     expect(safeValidateWorkspaceSnapshot({ ...snapshot, diagrams: [] }).success).toBe(false)
+  })
+
+  it('valida snapshots de varios proyectos y detecta ids duplicados o activos inexistentes', () => {
+    const demo = createDemoTemplate()
+    const projectA = createWorkspaceProject(
+      'project_1',
+      'Proyecto 1',
+      [
+        { id: 'diagram_1', document: demo },
+        { id: 'diagram_2', document: createBlankDiagramDocument('Subproceso') },
+      ],
+      'diagram_2',
+    )
+    const projectB = createWorkspaceProject(
+      'project_2',
+      'Proyecto 2',
+      [{ id: 'diagram_1', document: createBlankDiagramDocument('Diagrama 1') }],
+      'diagram_1',
+    )
+    const snapshot = createProjectsSnapshot([projectA, projectB], 'project_2')
+
+    expect(snapshot.version).toBe(PROJECTS_VERSION)
+    expect(isProjectsSnapshotPayload(snapshot)).toBe(true)
+    expect(isProjectsSnapshotPayload(demo)).toBe(false)
+    expect(isProjectsSnapshotPayload(createWorkspaceSnapshot([], 'diagram_1'))).toBe(false)
+    expect(safeValidateProjectsSnapshot(snapshot).success).toBe(true)
+    expect(safeValidateProjectsSnapshot(createWorkspaceSnapshot(
+      [{ id: 'diagram_1', document: demo }],
+      'diagram_1',
+    )).success).toBe(false)
+
+    const duplicateProjects = {
+      ...snapshot,
+      projects: [projectA, { ...projectB, id: 'project_1' }],
+    }
+    const duplicateResult = safeValidateProjectsSnapshot(duplicateProjects)
+    expect(duplicateResult.success).toBe(false)
+    if (!duplicateResult.success) {
+      expect(duplicateResult.error.issues.map((issue) => issue.message).join(' ')).toContain(
+        'duplicado',
+      )
+    }
+
+    const missingActiveProject = safeValidateProjectsSnapshot({
+      ...snapshot,
+      activeProjectId: 'project_9',
+    })
+    expect(missingActiveProject.success).toBe(false)
+    expect(safeValidateProjectsSnapshot({ ...snapshot, projects: [] }).success).toBe(false)
+
+    const duplicateDiagrams = safeValidateProjectsSnapshot({
+      ...snapshot,
+      projects: [
+        {
+          ...projectA,
+          diagrams: [
+            { id: 'diagram_1', document: demo },
+            { id: 'diagram_1', document: createBlankDiagramDocument('Otro') },
+          ],
+        },
+      ],
+      activeProjectId: 'project_1',
+    })
+    expect(duplicateDiagrams.success).toBe(false)
+    if (!duplicateDiagrams.success) {
+      expect(duplicateDiagrams.error.issues[0]?.path).toEqual([
+        'projects',
+        0,
+        'diagrams',
+        1,
+        'id',
+      ])
+    }
+
+    const missingActiveDiagram = safeValidateProjectsSnapshot({
+      ...snapshot,
+      projects: [{ ...projectA, activeDiagramId: 'diagram_9' }],
+      activeProjectId: 'project_1',
+    })
+    expect(missingActiveDiagram.success).toBe(false)
+    expect(
+      safeValidateProjectsSnapshot({
+        ...snapshot,
+        projects: [{ ...projectA, name: '   ' }],
+      }).success,
+    ).toBe(false)
+  })
+
+  it('reemplaza solo el contenido del proyecto indicado', () => {
+    const projectA = createWorkspaceProject(
+      'project_1',
+      'Proyecto 1',
+      [{ id: 'diagram_1', document: createBlankDiagramDocument('A') }],
+      'diagram_1',
+    )
+    const projectB = createWorkspaceProject(
+      'project_2',
+      'Proyecto 2',
+      [{ id: 'diagram_1', document: createBlankDiagramDocument('B') }],
+      'diagram_1',
+    )
+    const diagrams = [
+      ...projectA.diagrams,
+      { id: 'diagram_2', document: createBlankDiagramDocument('A2') },
+    ]
+
+    const updated = replaceProjectContent([projectA, projectB], 'project_1', diagrams, 'diagram_2')
+
+    expect(updated[0]).toMatchObject({ id: 'project_1', activeDiagramId: 'diagram_2' })
+    expect(updated[0].diagrams).toEqual(diagrams)
+    expect(updated[1]).toBe(projectB)
+    expect(replaceProjectContent(updated, 'project_1', diagrams, 'diagram_2')).toEqual(updated)
+    expect(replaceProjectContent(updated, 'inexistente', diagrams, 'diagram_2')).toEqual(updated)
   })
 
   it('sanea enlaces de subproceso inexistentes, propios o en figuras incorrectas', () => {

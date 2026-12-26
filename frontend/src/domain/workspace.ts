@@ -14,6 +14,9 @@ import {
  */
 
 export const WORKSPACE_VERSION = 1 as const
+export const PROJECTS_VERSION = 1 as const
+export const DEFAULT_PROJECT_ID = 'project_1'
+export const DEFAULT_PROJECT_NAME = 'Proyecto 1'
 export const SUBPROCESS_SHAPE_TYPE = 'predefined_process' as const
 
 export const workspaceDiagramSchema = z.object({
@@ -21,35 +24,91 @@ export const workspaceDiagramSchema = z.object({
   document: diagramDocumentSchema,
 })
 
+const projectContentShape = {
+  activeDiagramId: z.string().min(1),
+  diagrams: z.array(workspaceDiagramSchema).min(1),
+}
+
+interface ProjectContentLike {
+  readonly activeDiagramId: string
+  readonly diagrams: ReadonlyArray<{ readonly id: string }>
+}
+
+function collectProjectContentIssues(snapshot: ProjectContentLike) {
+  const issues: Array<{ path: Array<string | number>; message: string }> = []
+  const ids = new Set<string>()
+  snapshot.diagrams.forEach((entry, index) => {
+    if (ids.has(entry.id)) {
+      issues.push({
+        path: ['diagrams', index, 'id'],
+        message: `ID de diagrama duplicado: '${entry.id}'`,
+      })
+    }
+    ids.add(entry.id)
+  })
+  if (!ids.has(snapshot.activeDiagramId)) {
+    issues.push({
+      path: ['activeDiagramId'],
+      message: `El diagrama activo '${snapshot.activeDiagramId}' no existe en el proyecto`,
+    })
+  }
+  return issues
+}
+
 export const workspaceSnapshotSchema = z
   .object({
     version: z.literal(WORKSPACE_VERSION).default(WORKSPACE_VERSION),
-    activeDiagramId: z.string().min(1),
-    diagrams: z.array(workspaceDiagramSchema).min(1),
+    ...projectContentShape,
+  })
+  .superRefine((snapshot, context) => {
+    for (const issue of collectProjectContentIssues(snapshot)) {
+      context.addIssue({ code: 'custom', ...issue })
+    }
+  })
+
+export const workspaceProjectSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().trim().min(1),
+    ...projectContentShape,
+  })
+  .superRefine((project, context) => {
+    for (const issue of collectProjectContentIssues(project)) {
+      context.addIssue({ code: 'custom', ...issue })
+    }
+  })
+
+export const projectsSnapshotSchema = z
+  .object({
+    version: z.literal(PROJECTS_VERSION).default(PROJECTS_VERSION),
+    activeProjectId: z.string().min(1),
+    projects: z.array(workspaceProjectSchema).min(1),
   })
   .superRefine((snapshot, context) => {
     const ids = new Set<string>()
-    snapshot.diagrams.forEach((entry, index) => {
-      if (ids.has(entry.id)) {
+    snapshot.projects.forEach((project, index) => {
+      if (ids.has(project.id)) {
         context.addIssue({
           code: 'custom',
-          path: ['diagrams', index, 'id'],
-          message: `ID de diagrama duplicado: '${entry.id}'`,
+          path: ['projects', index, 'id'],
+          message: `ID de proyecto duplicado: '${project.id}'`,
         })
       }
-      ids.add(entry.id)
+      ids.add(project.id)
     })
-    if (!ids.has(snapshot.activeDiagramId)) {
+    if (!ids.has(snapshot.activeProjectId)) {
       context.addIssue({
         code: 'custom',
-        path: ['activeDiagramId'],
-        message: `El diagrama activo '${snapshot.activeDiagramId}' no existe en el proyecto`,
+        path: ['activeProjectId'],
+        message: `El proyecto activo '${snapshot.activeProjectId}' no existe`,
       })
     }
   })
 
 export type WorkspaceDiagramEntry = z.infer<typeof workspaceDiagramSchema>
 export type WorkspaceSnapshot = z.infer<typeof workspaceSnapshotSchema>
+export type WorkspaceProject = z.infer<typeof workspaceProjectSchema>
+export type ProjectsSnapshot = z.infer<typeof projectsSnapshotSchema>
 
 export interface SubprocessParentReference {
   readonly parentId: string
@@ -74,6 +133,55 @@ export function createWorkspaceSnapshot(
   activeDiagramId: string,
 ): WorkspaceSnapshot {
   return { version: WORKSPACE_VERSION, activeDiagramId, diagrams: [...diagrams] }
+}
+
+export function createWorkspaceProject(
+  id: string,
+  name: string,
+  diagrams: readonly WorkspaceDiagramEntry[],
+  activeDiagramId: string,
+): WorkspaceProject {
+  return { id, name, activeDiagramId, diagrams: [...diagrams] }
+}
+
+export function createProjectsSnapshot(
+  projects: readonly WorkspaceProject[],
+  activeProjectId: string,
+): ProjectsSnapshot {
+  return { version: PROJECTS_VERSION, activeProjectId, projects: [...projects] }
+}
+
+export function isProjectsSnapshotPayload(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Array.isArray((value as { projects?: unknown }).projects)
+  )
+}
+
+export function safeValidateProjectsSnapshot(input: unknown) {
+  return projectsSnapshotSchema.safeParse(input)
+}
+
+/** Actualiza el contenido del proyecto indicado sin tocar los demás proyectos. */
+export function replaceProjectContent(
+  projects: readonly WorkspaceProject[],
+  projectId: string,
+  diagrams: readonly WorkspaceDiagramEntry[],
+  activeDiagramId: string,
+): WorkspaceProject[] {
+  let changed = false
+  const next = projects.map((project) => {
+    if (
+      project.id !== projectId ||
+      (project.diagrams === diagrams && project.activeDiagramId === activeDiagramId)
+    ) {
+      return project
+    }
+    changed = true
+    return { ...project, diagrams: [...diagrams], activeDiagramId }
+  })
+  return changed ? next : [...projects]
 }
 
 /** Crea un documento vacío con la orientación y el tema indicados. */
