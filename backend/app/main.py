@@ -5,6 +5,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.api.routes import router
+from app.api.routes_admin import router as admin_router
+from app.api.routes_auth import router as auth_router
+from app.api.routes_profile import router as profile_router
 
 DEFAULT_CORS_ORIGINS = (
     "http://localhost:5173",
@@ -33,6 +36,9 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(router)
+    app.include_router(auth_router)
+    app.include_router(profile_router)
+    app.include_router(admin_router)
     return app
 
 

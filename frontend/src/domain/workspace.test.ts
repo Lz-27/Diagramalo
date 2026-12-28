@@ -35,7 +35,13 @@ function makeNode(overrides: Partial<DiagramNode>): DiagramNode {
 
 function makeDocument(nodes: DiagramNode[], title = 'Diagrama'): DiagramDocument {
   return {
-    meta: { title, direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+    meta: {
+      title,
+      kind: 'flowchart',
+      direction: 'TB',
+      theme: 'corporate-blue',
+      version: '1.0',
+    },
     nodes,
     edges: [],
   }
@@ -48,6 +54,7 @@ describe('workspace.ts', () => {
     expect(document).toEqual({
       meta: {
         title: 'Subproceso',
+        kind: 'flowchart',
         direction: 'LR',
         theme: 'emerald-ops',
         version: '1.0',

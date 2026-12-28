@@ -1,10 +1,53 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-ui-theme="light" data-bs-theme="light">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Diagramalo</title>
+    <meta
+      name="description"
+      content="Diagramalo: suite gratuita y en la nube para diagramas de flujo, entidad-relación y UML con auto-layout y exportación editable."
+    />
+    <title>Diagramalo — Diagramas profesionales sin dibujar a mano</title>
+    <script>
+      ;(function () {
+        var theme = 'light'
+        try {
+          var raw = window.localStorage.getItem('diagramalo.appearance.v1')
+          if (raw) {
+            if (raw === 'light' || raw === 'dark' || raw === 'navy') {
+              theme = raw
+            } else {
+              var parsed = JSON.parse(raw)
+              if (typeof parsed === 'string') theme = parsed
+              else if (parsed && (parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'navy')) {
+                theme = parsed.theme
+              }
+            }
+          } else if (
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches
+          ) {
+            theme = 'dark'
+          }
+        } catch (error) {
+          theme = 'light'
+        }
+        if (theme !== 'light' && theme !== 'dark' && theme !== 'navy') {
+          theme = 'light'
+        }
+        var root = document.documentElement
+        root.setAttribute('data-ui-theme', theme)
+        root.setAttribute('data-bs-theme', theme === 'light' ? 'light' : 'dark')
+        root.style.colorScheme = theme === 'light' ? 'light' : 'dark'
+      })()
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <div id="root"></div>

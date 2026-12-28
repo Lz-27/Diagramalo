@@ -17,7 +17,7 @@ function node(
 
 function loopDocument(): DiagramDocument {
   return {
-    meta: { title: 'Ciclos', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+    meta: { title: 'Ciclos', kind: 'flowchart', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
     nodes: [
       node('node_1', 0, 'terminator', 'Inicio'),
       node('node_2', 1, 'while_loop', 'Mas_Dato == 1'),

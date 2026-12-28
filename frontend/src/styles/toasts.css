@@ -19,14 +19,14 @@
   width: 100%;
   margin: 0;
   padding: 10px 9px 10px 11px;
-  border: 1px solid var(--line-strong);
-  border-left: 3px solid var(--accent);
+  border: 1px solid var(--ui-border-strong);
+  border-left: 3px solid var(--ui-accent);
   border-radius: 8px;
-  background: var(--panel);
-  color: var(--ink);
+  background: var(--ui-surface-2);
+  color: var(--ui-text);
   box-shadow:
-    0 10px 26px rgb(20 33 61 / 16%),
-    0 2px 6px rgb(20 33 61 / 8%);
+    0 10px 26px var(--ui-shadow-2),
+    0 2px 6px var(--ui-shadow-1);
   pointer-events: auto;
   animation: toast-in 180ms ease-out;
 }
@@ -44,15 +44,15 @@
 }
 
 .app-toast--success {
-  border-left-color: var(--success);
+  border-left-color: var(--ui-success);
 }
 
 .app-toast--error {
-  border-left-color: var(--danger);
+  border-left-color: var(--ui-danger);
 }
 
 .app-toast--info {
-  border-left-color: var(--accent);
+  border-left-color: var(--ui-accent);
 }
 
 .app-toast__icon {
@@ -68,18 +68,18 @@
 }
 
 .app-toast--success .app-toast__icon {
-  background: var(--success-soft);
-  color: var(--success);
+  background: var(--ui-success-soft);
+  color: var(--ui-success);
 }
 
 .app-toast--error .app-toast__icon {
-  background: var(--danger-soft);
-  color: var(--danger);
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
 }
 
 .app-toast--info .app-toast__icon {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-strong);
 }
 
 .app-toast__body {
@@ -89,7 +89,7 @@
 
 .app-toast__title {
   margin: 0;
-  color: var(--ink);
+  color: var(--ui-text);
   font-size: 13px;
   font-weight: 700;
   line-height: 1.35;
@@ -98,14 +98,14 @@
 
 .app-toast__detail {
   margin: 3px 0 0;
-  color: var(--ink-soft);
+  color: var(--ui-text-soft);
   font-size: 12px;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 .app-toast--error .app-toast__detail {
-  color: #7a2b22;
+  color: var(--ui-danger);
 }
 
 .app-toast .app-toast__close {
@@ -121,7 +121,7 @@
 }
 
 .app-toast .app-toast__close:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ui-accent);
   outline-offset: 1px;
   opacity: 1;
   box-shadow: none;

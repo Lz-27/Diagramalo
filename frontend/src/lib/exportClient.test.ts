@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createDemoTemplate } from '../domain/demoTemplate.ts'
+import { setAccessToken } from '../shared/auth/tokenStore.ts'
 import {
   EXPORT_ENDPOINTS,
   EXPORT_FORMATS,
@@ -122,6 +123,24 @@ describe('exportClient', () => {
     if (!result.ok) {
       expect(result.error).toContain('No se pudo conectar con el servidor')
       expect(result.status).toBeUndefined()
+    }
+  })
+
+  it('adjunta el JWT de sesión al solicitar exportaciones autenticadas', async () => {
+    setAccessToken('jwt-export')
+    try {
+      const fetchImpl = vi.fn<typeof fetch>(async () => {
+        return new Response(new Blob(['docx']), { status: 200 })
+      })
+
+      await requestExport('docx', DOCUMENT, { fetchImpl })
+
+      const [, init] = fetchImpl.mock.calls[0]
+      const headers = init?.headers as Record<string, string>
+      expect(headers.Authorization).toBe('Bearer jwt-export')
+      expect(headers['Content-Type']).toBe('application/json')
+    } finally {
+      setAccessToken(null)
     }
   })
 

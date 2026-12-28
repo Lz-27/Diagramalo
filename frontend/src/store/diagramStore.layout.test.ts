@@ -192,7 +192,7 @@ describe('integracion diagramStore + ElkLayoutEngine', () => {
       label: string,
     ) => ({ id, order, type, label, x: 0, y: order * 140, width: 200, height: 80 })
     const legacy: DiagramDocument = {
-      meta: { title: 'SEGÚN', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+      meta: { title: 'SEGÚN', kind: 'flowchart', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
       nodes: [
         makeNode('node_1', 0, 'terminator', 'Inicio'),
         { ...makeNode('node_2', 1, 'switch', 'Grupo =='), width: 280, height: 140 },

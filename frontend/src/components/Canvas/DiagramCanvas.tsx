@@ -217,7 +217,7 @@ function DiagramCanvasInner() {
             variant={BackgroundVariant.Dots}
             gap={18}
             size={1}
-            color="var(--grid-dot)"
+            color="var(--ui-grid-dot)"
           />
           <Controls
             position="bottom-left"
@@ -234,8 +234,8 @@ function DiagramCanvasInner() {
             nodeStrokeColor={(node) =>
               (node.data as FlowchartFlowNode['data']).style.stroke || '#1E4B8F'
             }
-            maskColor="rgb(20 33 61 / 10%)"
-            maskStrokeColor="var(--accent)"
+            maskColor="var(--ui-minimap-mask)"
+            maskStrokeColor="var(--ui-accent)"
             ariaLabel="Minimapa del diagrama"
             style={{ right: 14, bottom: 26 }}
           />

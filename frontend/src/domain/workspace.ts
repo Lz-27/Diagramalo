@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  DEFAULT_DIAGRAM_KIND,
   diagramDocumentSchema,
   type DiagramDocument,
   type DiagramNode,
@@ -191,7 +192,13 @@ export function createBlankDiagramDocument(
   theme = 'corporate-blue',
 ): DiagramDocument {
   return {
-    meta: { title, direction, theme, version: '1.0' },
+    meta: {
+      title,
+      kind: DEFAULT_DIAGRAM_KIND,
+      direction,
+      theme,
+      version: '1.0',
+    },
     nodes: [],
     edges: [],
   }

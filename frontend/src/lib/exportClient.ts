@@ -1,4 +1,6 @@
 import type { DiagramDocument } from '../domain/ir.ts'
+import { notifySessionExpired } from '../shared/auth/sessionEvents.ts'
+import { getAccessToken } from '../shared/auth/tokenStore.ts'
 import { filenameFromDisposition, slugifyFilename } from './download.ts'
 
 export const EXPORT_FORMATS = ['docx', 'dia'] as const
@@ -115,14 +117,20 @@ export async function requestExport(
     }
   }
 
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: EXPORT_ACCEPT[format],
+  }
+  const token = getAccessToken()
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
   let response: Response
   try {
     response = await fetchImpl(EXPORT_ENDPOINTS[format], {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: EXPORT_ACCEPT[format],
-      },
+      headers,
       body: JSON.stringify(document),
     })
   } catch {
@@ -135,6 +143,9 @@ export async function requestExport(
 
   if (!response.ok) {
     const detail = await readErrorDetail(response)
+    if (response.status === 401) {
+      notifySessionExpired()
+    }
     const reason =
       response.status === 404
         ? 'El servicio de exportación aún no está disponible en el backend (HTTP 404).'

@@ -1,5 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { AuthProvider } from '../../shared/auth/AuthProvider.tsx'
+import { makeAuthUser } from '../../shared/auth/authTestUtils.ts'
+import { AppearanceProvider } from '../../shared/theme/AppearanceProvider.tsx'
 import { TopBar } from './TopBar.tsx'
 
 const HTML = renderToStaticMarkup(<TopBar pushToast={() => undefined} />)
@@ -52,5 +56,24 @@ describe('TopBar', () => {
   it('deshabilita deshacer y rehacer cuando no hay historial', () => {
     expect(HTML).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Deshacer"/)
     expect(HTML).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Rehacer"/)
+  })
+
+  it('integra navegación, tema de interfaz y menú de cuenta con sesión activa', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter initialEntries={['/app/flujos']}>
+        <AppearanceProvider initialTheme="light" persist={false}>
+          <AuthProvider initialUser={makeAuthUser({ fullName: 'Ana Torres' })}>
+            <TopBar pushToast={() => undefined} />
+          </AuthProvider>
+        </AppearanceProvider>
+      </MemoryRouter>,
+    )
+    expect(html).toContain('aria-label="Navegación y cuenta"')
+    expect(html).toContain('aria-label="Volver a mis proyectos"')
+    expect(html).toContain('href="/app"')
+    expect(html).toContain('Apariencia de la interfaz: Blanco')
+    expect(html).toContain('Ana Torres')
+    expect(html).toContain('aria-haspopup="menu"')
+    expect(html).toContain('user-menu__trigger')
   })
 })

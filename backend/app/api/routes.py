@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import Response
 
 from app import __version__
+from app.api.deps import get_current_user, require_permission
 from app.domain.ir_models import DiagramDocument
 from app.services.export_service import (
     UnsupportedFormatError,
@@ -30,13 +31,20 @@ def health() -> dict[str, str]:
 
 
 @router.post("/validate", response_model=ValidationResult)
-def validate(payload: Any = Body(...)) -> ValidationResult:
+def validate(
+    payload: Any = Body(...),
+    _user: dict[str, Any] = Depends(get_current_user),
+) -> ValidationResult:
     """Valida un DiagramDocument y devuelve un diagnóstico estructurado."""
     return validate_document(payload)
 
 
 @router.post("/export/{format_name}")
-def export_diagram(format_name: str, document: DiagramDocument) -> Response:
+def export_diagram(
+    format_name: str,
+    document: DiagramDocument,
+    _user: dict[str, Any] = Depends(require_permission("diagrams:export")),
+) -> Response:
     """Exporta un DiagramDocument (IR) al formato solicitado (docx o dia)."""
     try:
         artifact = export_document(format_name, document)

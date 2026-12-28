@@ -80,6 +80,22 @@ def test_defaults_are_applied() -> None:
     assert document.meta.direction == "TB"
     assert document.meta.theme == "corporate-blue"
     assert document.meta.version == "1.0"
+    assert document.meta.kind == "flowchart"
+
+
+def test_flowchart_kind_default_is_retrocompatible_and_validated() -> None:
+    payload = valid_payload()
+    legacy = DiagramDocument.model_validate(payload)
+    assert legacy.meta.kind == "flowchart"
+
+    payload["meta"]["kind"] = "flowchart"
+    explicit = DiagramDocument.model_validate(payload)
+    assert explicit.meta.kind == "flowchart"
+    assert explicit.model_dump(by_alias=True)["meta"]["kind"] == "flowchart"
+
+    payload["meta"]["kind"] = "uml-class"
+    with pytest.raises(ValidationError):
+        DiagramDocument.model_validate(payload)
 
 
 def test_node_subprocess_link_is_preserved_with_camel_case_alias() -> None:
