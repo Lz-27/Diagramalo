@@ -1,0 +1,51 @@
+/* Marca Diagramalo reutilizable en portada, acceso, dashboard y admin. */
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ui-text);
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.brand-mark:hover {
+  color: var(--ui-text);
+}
+
+.brand-mark:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+.brand-mark__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--ui-accent);
+  color: var(--ui-accent-contrast);
+  font-size: 18px;
+  line-height: 1;
+  box-shadow: var(--ui-shadow-1);
+}
+
+.brand-mark__text {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.brand-mark__dot {
+  color: var(--ui-accent);
+}
+
+.brand-mark--compact .brand-mark__icon {
+  width: 32px;
+  height: 32px;
+  font-size: 16px;
+}

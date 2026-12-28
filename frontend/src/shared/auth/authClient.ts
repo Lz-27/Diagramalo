@@ -132,6 +132,20 @@ export function oauthStartUrl(
   return `/api/auth/oauth/${provider}/start?next=${encodeURIComponent(safeNextPath(next))}`
 }
 
+/**
+ * Los botones OAuth solo se habilitan cuando el entorno declara credenciales
+ * configuradas; si faltan, la interfaz los muestra desactivados sin romper nada.
+ */
+export function isOAuthProviderEnabled(
+  provider: OAuthProvider,
+  env: Record<string, string | undefined> = import.meta.env,
+): boolean {
+  const key =
+    provider === 'google' ? 'VITE_GOOGLE_OAUTH_ENABLED' : 'VITE_GITHUB_OAUTH_ENABLED'
+  const value = env[key]
+  return value === 'true' || value === '1'
+}
+
 async function parseBody(response: Response): Promise<unknown> {
   const text = await response.text()
   if (!text.trim()) {
