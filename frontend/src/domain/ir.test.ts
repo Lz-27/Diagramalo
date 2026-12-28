@@ -64,6 +64,23 @@ describe('ir.ts', () => {
     expect(document.nodes).toHaveLength(2)
   })
 
+  it('incorpora kind flowchart por defecto y rechaza tipos desconocidos', () => {
+    const legacy = validateDiagramDocument(validPayload())
+    expect(legacy.meta.kind).toBe('flowchart')
+
+    const explicit = validateDiagramDocument({
+      ...validPayload(),
+      meta: { ...validPayload().meta, kind: 'flowchart' },
+    })
+    expect(explicit.meta.kind).toBe('flowchart')
+
+    const invalid = safeValidateDiagramDocument({
+      ...validPayload(),
+      meta: { ...validPayload().meta, kind: 'uml-class' },
+    })
+    expect(invalid.success).toBe(false)
+  })
+
   it('aplica valores por defecto en metadatos, nodos y aristas', () => {
     const document = validateDiagramDocument({
       meta: { title: 'Mínimo' },

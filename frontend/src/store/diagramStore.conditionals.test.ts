@@ -15,7 +15,7 @@ function node(
 
 function switchDocument(): DiagramDocument {
   return {
-    meta: { title: 'SEGÚN', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+    meta: { title: 'SEGÚN', kind: 'flowchart', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
     nodes: [
       node('node_1', 0, 'terminator', 'Inicio'),
       node('node_2', 1, 'switch', 'Opción =='),
@@ -31,7 +31,7 @@ function switchDocument(): DiagramDocument {
 
 function decisionDocument(): DiagramDocument {
   return {
-    meta: { title: 'Decisión', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+    meta: { title: 'Decisión', kind: 'flowchart', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
     nodes: [
       node('node_1', 0, 'terminator', 'Inicio'),
       node('node_2', 1, 'decision', '¿Cumple?'),
@@ -402,7 +402,7 @@ describe('diagramStore · estructuras condicionales', () => {
 
   it('repara un SEGÚN antiguo sin conector insertando la convergencia tras sus ramas', () => {
     const legacy: DiagramDocument = {
-      meta: { title: 'Legacy', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
+      meta: { title: 'Legacy', kind: 'flowchart', direction: 'TB', theme: 'corporate-blue', version: '1.0' },
       nodes: [
         node('node_1', 0, 'terminator', 'Inicio'),
         node('node_2', 1, 'switch', 'Grupo =='),

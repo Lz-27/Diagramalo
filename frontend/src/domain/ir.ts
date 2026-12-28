@@ -8,6 +8,11 @@ import { SHAPE_TYPES } from './shapeRegistry.ts'
  * están en píxeles lógicos (base 96 DPI).
  */
 
+/** Tipos de diagrama que comparten el contrato IR base (Fase 1: solo flujo). */
+export const DIAGRAM_KINDS = ['flowchart'] as const
+export type DiagramKind = (typeof DIAGRAM_KINDS)[number]
+export const DEFAULT_DIAGRAM_KIND: DiagramKind = 'flowchart'
+
 export const DIRECTIONS = ['TB', 'LR'] as const
 export type Direction = (typeof DIRECTIONS)[number]
 
@@ -25,6 +30,8 @@ export const nodeStyleSchema = z.object({
 
 export const diagramMetaSchema = z.object({
   title: z.string(),
+  /** Tipo de diagrama; ausente en JSON históricos equivale a `flowchart`. */
+  kind: z.enum(DIAGRAM_KINDS).default(DEFAULT_DIAGRAM_KIND),
   direction: z.enum(DIRECTIONS).default('TB'),
   theme: z.string().min(1).default('corporate-blue'),
   version: z.string().min(1).default('1.0'),
