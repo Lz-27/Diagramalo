@@ -271,6 +271,21 @@
   cursor: default;
 }
 
+/* ---------- Sesión y navegación dentro del editor ---------- */
+
+.topbar__session {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--ui-border);
+}
+
+.topbar__home {
+  text-decoration: none;
+}
+
 /* ---------- Acciones de archivo ---------- */
 
 .topbar__actions {

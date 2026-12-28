@@ -1,9 +1,14 @@
 import {
+  useContext,
   useRef,
   useState,
   type ChangeEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
+import { Link } from 'react-router-dom'
+import { AuthContext } from '../../shared/auth/AuthContext.ts'
+import { UserMenu } from '../../shared/auth/UserMenu.tsx'
+import { ThemeSwitcher } from '../../shared/theme/ThemeSwitcher.tsx'
 import {
   isProjectsSnapshotPayload,
   isWorkspaceSnapshotPayload,
@@ -34,6 +39,8 @@ export interface TopBarProps {
  * de plantilla, intercambio JSON e importación/exportación de archivos.
  */
 export function TopBar({ pushToast }: TopBarProps) {
+  const auth = useContext(AuthContext)
+  const showSession = auth?.status === 'authenticated' && auth.user !== null
   const title = useDiagramStore((state) => state.document.meta.title)
   const direction = useDiagramStore((state) => state.document.meta.direction)
   const themeId = useDiagramStore((state) => state.document.meta.theme)
@@ -366,6 +373,21 @@ export function TopBar({ pushToast }: TopBarProps) {
           </button>
         </div>
       </div>
+
+      {showSession && (
+        <div className="topbar__session" role="group" aria-label="Navegación y cuenta">
+          <Link
+            to="/app"
+            className="tb-icon-btn topbar__home"
+            aria-label="Volver a mis proyectos"
+            title="Mis proyectos"
+          >
+            <i className="bi bi-grid-1x2" aria-hidden="true"></i>
+          </Link>
+          <ThemeSwitcher variant="compact" />
+          <UserMenu />
+        </div>
+      )}
 
       <div className="topbar__actions" role="group" aria-label="Acciones del diagrama">
         <button
