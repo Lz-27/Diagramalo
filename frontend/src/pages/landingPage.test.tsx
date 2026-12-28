@@ -49,8 +49,17 @@ describe('LandingPage pública', () => {
     expect(html).toContain('/registro?next=%2Fapp%2Fflujos')
     expect(html).toContain('/login?next=%2Fapp%2Fflujos')
     expect(html).toContain('role="img"')
+    expect(html).toContain('panel de pasos con Inicio, Recibir solicitud')
     expect(html).toContain('32 figuras ISO')
     expect(html).toContain('3 temas de interfaz')
+    expect(html).toContain('Pasos del flujo')
+    expect(html).toContain('Recibir solicitud')
+    expect(html).toContain('¿Solicitud completa?')
+    expect(html).toContain('Solicitar datos')
+    expect(html).toContain('hero-flow__svg')
+    expect(html).toContain('hero-flow-arrow')
+    expect(html).toContain('Auto-layout activo')
+    expect(html).toContain('100%')
   })
 
   it('muestra el catálogo completo con estado y destino de cada herramienta', () => {

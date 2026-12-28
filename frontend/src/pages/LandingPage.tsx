@@ -217,48 +217,275 @@ export function LandingPage() {
           <div
             className="hero-preview"
             role="img"
-            aria-label="Vista previa de un diagrama de flujo: Inicio, decisión ¿Solicitud completa?, ramas Sí para Aprobar y No para Solicitar datos, y Fin."
+            aria-label="Vista previa del editor de Diagramalo: panel de pasos con Inicio, Recibir solicitud, ¿Solicitud completa?, Aprobar, Solicitar datos y Fin; y lienzo con el diagrama conectado automáticamente, ramas Sí y No, y auto-layout ELK.js."
           >
             <div className="hero-preview__window">
-              <div className="hero-preview__bar">
-                <span className="hero-preview__dots" aria-hidden="true">
+              <div className="hero-preview__bar" aria-hidden="true">
+                <span className="hero-preview__dots">
                   <i></i>
                   <i></i>
                   <i></i>
                 </span>
-                <span className="hero-preview__title">flujo-de-aprobacion.diagramalo</span>
+                <span className="hero-preview__brand">
+                  <span className="hero-preview__brand-icon">
+                    <i className="bi bi-diagram-3"></i>
+                  </span>
+                  Diagramalo
+                </span>
+                <span className="hero-preview__filename">
+                  flujo-de-aprobacion.diagramalo
+                </span>
                 <span className="hero-preview__badge">Auto-layout ELK.js</span>
               </div>
-              <div className="hero-preview__canvas">
-                <div className="hp-node hp-node--start">
-                  <i className="bi bi-play-fill" aria-hidden="true"></i>
-                  Inicio
-                </div>
-                <span className="hp-link" aria-hidden="true"></span>
-                <div className="hp-node hp-node--decision">¿Solicitud completa?</div>
-                <div className="hp-branches">
-                  <div className="hp-branch">
-                    <span className="hp-branch__tag">Sí</span>
-                    <div className="hp-node hp-node--ok">
-                      <i className="bi bi-check2-circle" aria-hidden="true"></i>
-                      Aprobar
-                    </div>
+
+              <div className="hero-preview__body">
+                <aside className="hero-steps" aria-hidden="true">
+                  <div className="hero-steps__head">
+                    <span className="hero-steps__title">Pasos del flujo</span>
+                    <span className="hero-steps__count">6</span>
                   </div>
-                  <div className="hp-branch">
-                    <span className="hp-branch__tag">No</span>
-                    <div className="hp-node hp-node--warn">
-                      <i className="bi bi-envelope" aria-hidden="true"></i>
-                      Solicitar datos
-                    </div>
+                  <ol className="hero-steps__list">
+                    <li className="hero-step hero-step--start">
+                      <span className="hero-step__num">1</span>
+                      <span className="hero-step__label">Inicio</span>
+                      <span className="hero-step__shape hero-step__shape--pill"></span>
+                    </li>
+                    <li className="hero-step">
+                      <span className="hero-step__num">2</span>
+                      <span className="hero-step__label">Recibir solicitud</span>
+                      <span className="hero-step__shape"></span>
+                    </li>
+                    <li className="hero-step hero-step--decision">
+                      <span className="hero-step__num">3</span>
+                      <span className="hero-step__label">¿Solicitud completa?</span>
+                      <span className="hero-step__shape hero-step__shape--diamond"></span>
+                    </li>
+                    <li className="hero-step hero-step--ok">
+                      <span className="hero-step__num">4</span>
+                      <span className="hero-step__label">Aprobar</span>
+                      <span className="hero-step__shape"></span>
+                    </li>
+                    <li className="hero-step hero-step--warn">
+                      <span className="hero-step__num">5</span>
+                      <span className="hero-step__label">Solicitar datos</span>
+                      <span className="hero-step__shape"></span>
+                    </li>
+                    <li className="hero-step hero-step--end">
+                      <span className="hero-step__num">6</span>
+                      <span className="hero-step__label">Fin</span>
+                      <span className="hero-step__shape hero-step__shape--pill"></span>
+                    </li>
+                  </ol>
+                  <div className="hero-steps__hint">
+                    <i className="bi bi-shuffle" aria-hidden="true"></i>
+                    Auto-layout activo
                   </div>
-                </div>
-                <span className="hp-link" aria-hidden="true"></span>
-                <div className="hp-node hp-node--end">
-                  <i className="bi bi-flag" aria-hidden="true"></i>
-                  Fin
+                </aside>
+
+                <div className="hero-flow" aria-hidden="true">
+                  <svg
+                    className="hero-flow__svg"
+                    viewBox="0 0 360 436"
+                    fill="none"
+                  >
+                    <defs>
+                      <marker
+                        id="hero-flow-arrow"
+                        viewBox="0 0 10 10"
+                        refX="8.5"
+                        refY="5"
+                        markerWidth="6.5"
+                        markerHeight="6.5"
+                        orient="auto-start-reverse"
+                      >
+                        <path d="M 0 1 L 9 5 L 0 9 z" className="hf-arrowhead" />
+                      </marker>
+                    </defs>
+
+                    <g className="hf-edges">
+                      <path
+                        d="M180 52 V72"
+                        markerEnd="url(#hero-flow-arrow)"
+                      />
+                      <path
+                        d="M180 112 V134"
+                        markerEnd="url(#hero-flow-arrow)"
+                      />
+                      <path
+                        d="M180 222 V236 H96 V256"
+                        markerEnd="url(#hero-flow-arrow)"
+                      />
+                      <path
+                        d="M180 236 H264 V256"
+                        markerEnd="url(#hero-flow-arrow)"
+                      />
+                      <path d="M96 300 V338 H171" />
+                      <path d="M264 300 V338 H189" />
+                      <path
+                        d="M180 347 V378"
+                        markerEnd="url(#hero-flow-arrow)"
+                      />
+                    </g>
+
+                    <g className="hf-edge-labels">
+                      <rect
+                        x="124"
+                        y="220"
+                        width="26"
+                        height="18"
+                        rx="9"
+                        className="hf-edge-label-bg"
+                      />
+                      <text x="137" y="233" textAnchor="middle" className="hf-edge-label">
+                        Sí
+                      </text>
+                      <rect
+                        x="210"
+                        y="220"
+                        width="26"
+                        height="18"
+                        rx="9"
+                        className="hf-edge-label-bg"
+                      />
+                      <text x="223" y="233" textAnchor="middle" className="hf-edge-label">
+                        No
+                      </text>
+                    </g>
+
+                    <g>
+                      <rect
+                        x="136"
+                        y="14"
+                        width="88"
+                        height="38"
+                        rx="19"
+                        className="hf-node hf-node--start"
+                      />
+                      <text
+                        x="180"
+                        y="38"
+                        textAnchor="middle"
+                        className="hf-label hf-label--start"
+                      >
+                        Inicio
+                      </text>
+                    </g>
+
+                    <g>
+                      <rect
+                        x="100"
+                        y="72"
+                        width="160"
+                        height="40"
+                        rx="11"
+                        className="hf-node"
+                      />
+                      <text x="180" y="97" textAnchor="middle" className="hf-label">
+                        Recibir solicitud
+                      </text>
+                    </g>
+
+                    <g>
+                      <path
+                        d="M180 134 L262 178 L180 222 L98 178 Z"
+                        className="hf-node hf-node--decision"
+                      />
+                      <text
+                        x="180"
+                        y="175"
+                        textAnchor="middle"
+                        className="hf-label hf-label--decision"
+                      >
+                        ¿Solicitud
+                      </text>
+                      <text
+                        x="180"
+                        y="189"
+                        textAnchor="middle"
+                        className="hf-label hf-label--decision"
+                      >
+                        completa?
+                      </text>
+                    </g>
+
+                    <g>
+                      <rect
+                        x="34"
+                        y="256"
+                        width="124"
+                        height="44"
+                        rx="12"
+                        className="hf-node hf-node--ok"
+                      />
+                      <text
+                        x="96"
+                        y="282"
+                        textAnchor="middle"
+                        className="hf-label hf-label--ok"
+                      >
+                        Aprobar
+                      </text>
+                    </g>
+
+                    <g>
+                      <rect
+                        x="202"
+                        y="256"
+                        width="124"
+                        height="44"
+                        rx="12"
+                        className="hf-node hf-node--warn"
+                      />
+                      <text
+                        x="264"
+                        y="282"
+                        textAnchor="middle"
+                        className="hf-label hf-label--warn"
+                      >
+                        Solicitar datos
+                      </text>
+                    </g>
+
+                    <g>
+                      <circle
+                        cx="180"
+                        cy="338"
+                        r="9"
+                        className="hf-connector"
+                      />
+                    </g>
+
+                    <g>
+                      <rect
+                        x="136"
+                        y="378"
+                        width="88"
+                        height="38"
+                        rx="19"
+                        className="hf-node hf-node--end"
+                      />
+                      <text
+                        x="180"
+                        y="402"
+                        textAnchor="middle"
+                        className="hf-label hf-label--end"
+                      >
+                        Fin
+                      </text>
+                    </g>
+                  </svg>
                 </div>
               </div>
+
+              <div className="hero-preview__footer" aria-hidden="true">
+                <span className="hero-preview__state">
+                  <span className="hero-preview__state-dot"></span>
+                  Listo
+                </span>
+                <span className="hero-preview__zoom">100%</span>
+              </div>
             </div>
+
             <span className="hero-preview__chip hero-preview__chip--a" aria-hidden="true">
               <i className="bi bi-grid-3x3-gap"></i>
               32 figuras ISO
