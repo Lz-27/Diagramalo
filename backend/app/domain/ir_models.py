@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.domain.shape_registry import SHAPE_KEYS
 
 Direction = Literal["TB", "LR"]
+DiagramKind = Literal["flowchart"]
 Handle = Literal["top", "right", "bottom", "left"]
 EdgeType = Literal["orthogonal", "straight", "smoothstep"]
 ShapeType = Literal[*SHAPE_KEYS]
@@ -34,6 +35,7 @@ class DiagramMeta(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     title: str
+    kind: DiagramKind = "flowchart"
     direction: Direction = "TB"
     theme: str = Field(default="corporate-blue", min_length=1)
     version: str = Field(default="1.0", min_length=1)
