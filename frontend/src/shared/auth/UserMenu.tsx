@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   planLabel,
   planStatusLabel,
@@ -19,7 +19,6 @@ export interface UserMenuProps {
  */
 export function UserMenu({ className = '' }: UserMenuProps) {
   const { user, logout, hasPermission } = useAuth()
-  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const menuId = useId()
@@ -55,7 +54,9 @@ export function UserMenu({ className = '' }: UserMenuProps) {
   const handleLogout = () => {
     close()
     logout()
-    navigate('/', { replace: true })
+    // Recarga completa a la portada: evita que ProtectedRoute redirija a
+    // /login?next=... y limpia cualquier estado en memoria del editor.
+    window.location.assign('/')
   }
 
   return (
