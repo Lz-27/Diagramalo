@@ -88,21 +88,22 @@ export function AuthProvider({ children, initialUser = null }: AuthProviderProps
     if (initialUser) {
       return
     }
-    if (!getAccessToken()) {
+    const tokenAtStart = getAccessToken()
+    if (!tokenAtStart) {
       // Sin token persistido el estado inicial ya es `anonymous`.
       return
     }
     let cancelled = false
     fetchCurrentUser()
       .then((nextUser) => {
-        if (cancelled) {
+        if (cancelled || getAccessToken() !== tokenAtStart) {
           return
         }
         setUser(nextUser)
         setStatus('authenticated')
       })
       .catch((error: unknown) => {
-        if (cancelled) {
+        if (cancelled || getAccessToken() !== tokenAtStart) {
           return
         }
         if (error instanceof AuthApiError && error.status === 401) {
