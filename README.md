@@ -66,6 +66,8 @@
 
 **Diagramalo** es una aplicación web *full-stack* de diagramación rápida de procesos (*Text-to-Flowchart Structured Builder*). En lugar de dibujar cajas a mano y alinear flechas en un lienzo vacío, defines tus pasos en un **panel lateral estructurado**, eliges una de las **28 figuras estándar ISO / Microsoft Office** con un solo clic y el sistema **organiza, conecta y enruta automáticamente** todo el diagrama en tiempo real.
 
+<img width="1892" height="932" alt="image" src="https://github.com/user-attachments/assets/81ba2069-b8c9-4454-8fdb-ee036223f438" />
+
 Cuando el flujo está listo, puedes exportarlo como un archivo **nativo y 100% editable** (no una imagen estática) para:
 
 - **Microsoft Word (`.docx`)** — formas DrawingML / OOXML nativas con texto editable y conectores anclados.
