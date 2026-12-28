@@ -41,3 +41,44 @@ export function authPathWithNext(path: string, next: string): string {
     ? path
     : `${path}?next=${encodeURIComponent(next)}`
 }
+
+const ROLE_LABELS: Readonly<Record<string, string>> = {
+  superadmin: 'Administrador supremo',
+  admin: 'Administrador',
+  user: 'Usuario',
+}
+
+const PLAN_LABELS: Readonly<Record<string, string>> = {
+  free: 'Plan Free',
+  premium: 'Plan Premium',
+}
+
+const PLAN_STATUS_LABELS: Readonly<Record<string, string>> = {
+  active: 'Activo',
+  trial: 'En prueba',
+  expired: 'Vencido',
+  cancelled: 'Cancelado',
+}
+
+/** Iniciales para el avatar cuando el usuario no tiene imagen. */
+export function userInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) {
+    return '?'
+  }
+  const first = parts[0]?.[0] ?? ''
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : ''
+  return `${first}${last}`.toLocaleUpperCase('es')
+}
+
+export function roleLabel(role: string): string {
+  return ROLE_LABELS[role] ?? role
+}
+
+export function planLabel(tier: string): string {
+  return PLAN_LABELS[tier] ?? `Plan ${tier}`
+}
+
+export function planStatusLabel(status: string): string {
+  return PLAN_STATUS_LABELS[status] ?? status
+}
