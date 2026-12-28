@@ -1,4 +1,5 @@
 import gzip
+from collections.abc import Callable
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -60,23 +61,46 @@ def _payload(title: str = "Flujo de referencia") -> dict[str, Any]:
     }
 
 
-def test_validate_endpoint_accepts_valid_document() -> None:
+def test_validate_endpoint_requires_authentication() -> None:
     client = TestClient(create_app())
 
     response = client.post("/api/validate", json=_payload())
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_export_endpoints_require_authentication() -> None:
+    client = TestClient(create_app())
+
+    response = client.post("/api/export/docx", json=_payload())
+
+    assert response.status_code == 401
+
+
+def test_validate_endpoint_accepts_valid_document(
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    client = TestClient(create_app())
+    headers = auth_headers(client)
+
+    response = client.post("/api/validate", json=_payload(), headers=headers)
 
     assert response.status_code == 200
     assert response.json() == {"valid": True, "errors": []}
 
 
-def test_validate_endpoint_returns_structured_errors_without_422() -> None:
+def test_validate_endpoint_returns_structured_errors_without_422(
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
     client = TestClient(create_app())
+    headers = auth_headers(client)
     payload = _payload()
     payload["meta"]["direction"] = "RL"
     payload["nodes"][0]["type"] = "hexagon_of_doom"
     payload["nodes"][1]["width"] = -5
 
-    response = client.post("/api/validate", json=payload)
+    response = client.post("/api/validate", json=payload, headers=headers)
 
     assert response.status_code == 200
     body = response.json()
@@ -94,12 +118,15 @@ def test_validate_endpoint_returns_structured_errors_without_422() -> None:
     assert by_field["meta.direction"]["index"] is None
 
 
-def test_validate_endpoint_reports_model_level_errors() -> None:
+def test_validate_endpoint_reports_model_level_errors(
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
     client = TestClient(create_app())
+    headers = auth_headers(client)
     payload = _payload()
     payload["edges"][0]["target"] = "missing_node"
 
-    response = client.post("/api/validate", json=payload)
+    response = client.post("/api/validate", json=payload, headers=headers)
 
     assert response.status_code == 200
     body = response.json()
@@ -112,23 +139,26 @@ def test_validate_endpoint_reports_model_level_errors() -> None:
     assert "nodo destino inexistente" in issue["message"]
 
 
-def test_validate_endpoint_rejects_malformed_json() -> None:
+def test_validate_endpoint_rejects_malformed_json(
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
     client = TestClient(create_app())
+    headers = auth_headers(client)
+    headers["Content-Type"] = "application/json"
 
-    response = client.post(
-        "/api/validate",
-        content=b"{not-json",
-        headers={"Content-Type": "application/json"},
-    )
+    response = client.post("/api/validate", content=b"{not-json", headers=headers)
 
     assert response.status_code == 422
 
 
-def test_export_endpoints_return_binary_files_with_content_disposition() -> None:
+def test_export_endpoints_return_binary_files_with_content_disposition(
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
     client = TestClient(create_app())
+    headers = auth_headers(client)
     payload = _payload()
 
-    res_docx = client.post("/api/export/docx", json=payload)
+    res_docx = client.post("/api/export/docx", json=payload, headers=headers)
     assert res_docx.status_code == 200
     assert res_docx.headers["content-type"].startswith(DOCX_MEDIA_TYPE)
     assert res_docx.headers["content-disposition"] == (
@@ -137,7 +167,7 @@ def test_export_endpoints_return_binary_files_with_content_disposition() -> None
     )
     assert res_docx.content[:2] == b"PK"
 
-    res_dia = client.post("/api/export/dia", json=payload)
+    res_dia = client.post("/api/export/dia", json=payload, headers=headers)
     assert res_dia.status_code == 200
     assert res_dia.headers["content-type"].startswith("application/x-dia-diagram")
     assert res_dia.headers["content-disposition"] == (
@@ -150,11 +180,14 @@ def test_export_endpoints_return_binary_files_with_content_disposition() -> None
     assert len(root.findall(f".//{{{DIA_NS}}}object")) == 6
 
 
-def test_export_endpoint_encodes_accented_title_and_accepts_uppercase_format() -> None:
+def test_export_endpoint_encodes_accented_title_and_accepts_uppercase_format(
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
     client = TestClient(create_app())
+    headers = auth_headers(client)
     payload = _payload(title="Flujo de decisión")
 
-    response = client.post("/api/export/DOCX", json=payload)
+    response = client.post("/api/export/DOCX", json=payload, headers=headers)
 
     assert response.status_code == 200
     disposition = response.headers["content-disposition"]
@@ -162,21 +195,27 @@ def test_export_endpoint_encodes_accented_title_and_accepts_uppercase_format() -
     assert "filename*=UTF-8''Flujo%20de%20decisi%C3%B3n.docx" in disposition
 
 
-def test_export_endpoint_returns_404_for_unknown_format() -> None:
+def test_export_endpoint_returns_404_for_unknown_format(
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
     client = TestClient(create_app())
+    headers = auth_headers(client)
 
-    response = client.post("/api/export/pdf", json=_payload())
+    response = client.post("/api/export/pdf", json=_payload(), headers=headers)
 
     assert response.status_code == 404
     detail = response.json()["detail"]
     assert detail == "Formato 'pdf' no soportado. Formatos disponibles: dia, docx"
 
 
-def test_export_endpoint_returns_422_for_invalid_document() -> None:
+def test_export_endpoint_returns_422_for_invalid_document(
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
     client = TestClient(create_app())
+    headers = auth_headers(client)
     payload = _payload()
     payload["edges"][0]["target"] = "missing_node"
 
-    response = client.post("/api/export/docx", json=payload)
+    response = client.post("/api/export/docx", json=payload, headers=headers)
 
     assert response.status_code == 422
