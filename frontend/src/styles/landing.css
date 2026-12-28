@@ -234,15 +234,15 @@
 }
 
 .hero-preview__dots i:nth-child(1) {
-  background: var(--ui-danger);
+  background: var(--ui-accent);
 }
 
 .hero-preview__dots i:nth-child(2) {
-  background: var(--ui-warning-border-strong);
+  background: var(--ui-accent-border);
 }
 
 .hero-preview__dots i:nth-child(3) {
-  background: var(--ui-success);
+  background: var(--ui-border-strong);
 }
 
 .hero-preview__brand {
@@ -420,29 +420,29 @@
 }
 
 .hero-step--decision {
-  border-color: var(--ui-warning-border-strong);
-  background: var(--ui-warning-soft);
-  color: var(--ui-warning-text-strong);
+  border-color: var(--ui-accent-border);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-strong);
 }
 
 .hero-step--decision .hero-step__num {
-  background: var(--ui-warning-soft-strong);
-  color: var(--ui-warning-text-strong);
+  background: var(--ui-accent-soft-hover);
+  color: var(--ui-accent-strong);
 }
 
 .hero-step--decision .hero-step__shape {
-  border-color: var(--ui-warning-border-strong);
-  background: var(--ui-warning-soft-strong);
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft-hover);
 }
 
 .hero-step--ok .hero-step__shape {
-  border-color: var(--ui-success-border);
-  background: var(--ui-success-soft);
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
 }
 
 .hero-step--warn .hero-step__shape {
-  border-color: var(--ui-warning-border-strong);
-  background: var(--ui-warning-soft);
+  border-color: var(--ui-border-strong);
+  background: var(--ui-surface);
 }
 
 .hero-step--end .hero-step__shape {
@@ -510,18 +510,18 @@
 }
 
 .hf-node--decision {
-  fill: var(--ui-warning-soft);
-  stroke: var(--ui-warning-border-strong);
+  fill: var(--ui-accent-soft);
+  stroke: var(--ui-accent-border);
 }
 
 .hf-node--ok {
-  fill: var(--ui-success-soft);
-  stroke: var(--ui-success-border);
+  fill: var(--ui-accent-soft-hover);
+  stroke: var(--ui-accent);
 }
 
 .hf-node--warn {
-  fill: var(--ui-warning-soft);
-  stroke: var(--ui-warning-border-strong);
+  fill: var(--ui-surface-2);
+  stroke: var(--ui-border-strong);
 }
 
 .hf-node--end {
@@ -549,16 +549,16 @@
 }
 
 .hf-label--decision {
-  fill: var(--ui-warning-text-strong);
+  fill: var(--ui-accent-strong);
   font-size: 10.5px;
 }
 
 .hf-label--ok {
-  fill: var(--ui-success);
+  fill: var(--ui-accent-strong);
 }
 
 .hf-label--warn {
-  fill: var(--ui-warning-text-strong);
+  fill: var(--ui-text);
   font-size: 10.5px;
 }
 
@@ -603,8 +603,8 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--ui-success);
-  box-shadow: 0 0 0 3px var(--ui-success-soft);
+  background: var(--ui-accent);
+  box-shadow: 0 0 0 3px var(--ui-accent-soft);
 }
 
 .hero-preview__zoom {
